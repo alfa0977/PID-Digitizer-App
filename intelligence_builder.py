@@ -201,9 +201,10 @@ def build_knowledge_graph_from_tables(data):
     return output_path
 
 
-def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="None", drawing_number="None", system_number="None", revision="None"):
+def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="None", drawing_number="None", system_number="None", revision="None", canvas_data=None):
     """
     Exports the P&ID graph as a PDF file with proper positioning based on bounding boxes.
+    Includes both AI-detected components and user-added canvas components.
     """
     # Create a NetworkX graph for PDF export
     G = nx.DiGraph()
@@ -264,6 +265,35 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="
     add_nodes_from_category("Junctions", "junctions")
     add_nodes_from_category("Safety Devices", "safety_devices")
     
+    # Add user-added canvas components
+    if canvas_data and "user_components" in canvas_data:
+        for comp_id, comp in canvas_data["user_components"].items():
+            tag = comp.get("label", f"User_{comp_id}")
+            comp_type = comp.get("type", "equipment")
+            
+            # Get position from canvas
+            pos_x = comp.get("x", 5 + len(G.nodes()) * 0.5)
+            pos_y = comp.get("y", 4 + (len(G.nodes()) % 3) * 1)
+            
+            # Scale canvas coordinates to PDF coordinates (1200x700 -> 10x8)
+            pdf_x = (pos_x / 1200) * 10
+            pdf_y = (pos_y / 700) * 8
+            
+            node_positions[tag] = (pdf_x, pdf_y)
+            
+            # Get style for component type
+            style = category_styles.get(comp_type.title(), category_styles["Equipment"])
+            
+            # Store node attributes
+            node_attributes[tag] = {
+                'category': f"User {comp_type.title()}",
+                'style': style,
+                'details': {"source": "user_added", "canvas_id": comp_id},
+                'display_label': comp.get("label", tag)
+            }
+            
+            G.add_node(tag)
+    
     # Skip creating line nodes for PDF - connect equipment directly
     
     def create_orthogonal_edge_pdf(source_id, dest_id, label):
@@ -306,6 +336,31 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="
             rel_type = rel.get('relationship_type', 'controls')
             if source and dest and source in G.nodes() and dest in G.nodes():
                 create_orthogonal_edge_pdf(source, dest, "")
+    
+    # Add user-created connections from canvas
+    if canvas_data and "user_connections" in canvas_data:
+        for conn in canvas_data["user_connections"]:
+            # For user connections, we'll create direct lines between components
+            # This is a simplified approach - in a full implementation, you'd want to
+            # connect specific components based on user interaction
+            if "x1" in conn and "y1" in conn and "x2" in conn and "y2" in conn:
+                # Scale canvas coordinates to PDF coordinates
+                pdf_x1 = (conn["x1"] / 1200) * 10
+                pdf_y1 = (conn["y1"] / 700) * 8
+                pdf_x2 = (conn["x2"] / 1200) * 10
+                pdf_y2 = (conn["y2"] / 700) * 8
+                
+                # Create waypoint for orthogonal routing
+                waypoint_id = f"user_waypoint_{len(G.nodes())}"
+                waypoint_x = pdf_x2
+                waypoint_y = pdf_y1
+                
+                node_positions[waypoint_id] = (waypoint_x, waypoint_y)
+                G.add_node(waypoint_id)
+                
+                # Add edges for orthogonal connection
+                G.add_edge(f"user_conn_start_{len(G.edges())}", waypoint_id)
+                G.add_edge(waypoint_id, f"user_conn_end_{len(G.edges())}")
     
     if not G.nodes():
         return None

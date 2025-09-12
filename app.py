@@ -8,6 +8,7 @@ from analyzer import analyze_pid
 from schema import PID_SCHEMA_V2 as PID_SCHEMA
 from visualizer import draw_bounding_boxes
 from intelligence_builder import build_knowledge_graph_from_tables, export_graph_as_pdf
+from interactive_canvas import InteractiveCanvas
 from postprocessing import postprocess_pid_data
 from exporter import save_to_xml 
 import xml.etree.ElementTree as ET
@@ -283,10 +284,47 @@ if st.session_state.extracted_data:
 
 
     with tab2:
-        st.info("You can drag nodes, zoom, and hover over components to see their details.")
+        st.info("🎨 Interactive Canvas: Add components, draw connections, and export your complete P&ID design.")
+        
+        # Initialize interactive canvas
+        canvas = InteractiveCanvas()
+        canvas.initialize_session_state()
+        
+        # Create layout with sidebar and main canvas
+        col1, col2 = st.columns([1, 4])
+        
+        with col1:
+            canvas.render_component_palette()
+        
+        with col2:
+            # Canvas mode selection
+            canvas_mode = st.radio(
+                "Canvas Mode",
+                ["design", "view"],
+                format_func=lambda x: "🎨 Design Mode" if x == "design" else "👁️ View Mode",
+                horizontal=True
+            )
+            st.session_state.canvas_mode = canvas_mode
+            
+            if canvas_mode == "design":
+                st.info("💡 Use the component palette to add components and the line tool to draw connections.")
+                canvas.render_canvas(data)
+            else:
+                st.info("📊 View mode shows the final integrated design.")
+                # Render the integrated graph with both AI and user components
+                graph_path = build_knowledge_graph_from_tables(data)
+                if graph_path and os.path.exists(graph_path):
+                    with open(graph_path, "r", encoding="utf-8") as f:
+                        source_code = f.read()
+                        components.html(source_code, height=800, scrolling=True)
+                    os.remove(graph_path)
+                else:
+                    st.warning("Could not generate an interactive graph from the extracted data.")
         
         # PDF Export Section
+        st.write("---")
         st.subheader("📄 PDF Export")
+        st.info("The PDF will include both AI-detected components and your custom additions from the canvas.")
         
         # Input fields for PDF metadata
         col1, col2 = st.columns(2)
@@ -298,23 +336,27 @@ if st.session_state.extracted_data:
             revision = st.text_input("Revision", value="None", help="Revision number for the PDF")
         
         # PDF Export button
-        if st.button("📄 Generate PDF", use_container_width=True):
+        if st.button("📄 Generate PDF with Canvas Design", use_container_width=True):
             try:
+                # Get canvas data
+                canvas_data = canvas.get_canvas_data()
+                
                 pdf_path = export_graph_as_pdf(
                     data, 
-                    f"temp_uploads/{os.path.splitext(st.session_state.uploaded_file_name)[0]}_graph.pdf",
+                    f"temp_uploads/{os.path.splitext(st.session_state.uploaded_file_name)[0]}_complete_design.pdf",
                     drawing_name=drawing_name,
                     drawing_number=drawing_number,
                     system_number=system_number,
-                    revision=revision
+                    revision=revision,
+                    canvas_data=canvas_data
                 )
                 if pdf_path and os.path.exists(pdf_path):
                     with open(pdf_path, "rb") as pdf_file:
                         pdf_data = pdf_file.read()
                     st.download_button(
-                        "📥 Download PDF",
+                        "📥 Download Complete P&ID Design",
                         pdf_data,
-                        f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_interactive_graph.pdf",
+                        f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_complete_design.pdf",
                         "application/pdf",
                         use_container_width=True
                     )
@@ -323,15 +365,6 @@ if st.session_state.extracted_data:
                     st.error("Failed to generate PDF export")
             except Exception as e:
                 st.error(f"PDF export failed: {str(e)}")
-        
-        graph_path = build_knowledge_graph_from_tables(data)
-        if graph_path and os.path.exists(graph_path):
-            with open(graph_path, "r", encoding="utf-8") as f:
-                source_code = f.read()
-                components.html(source_code, height=800, scrolling=True)
-            os.remove(graph_path)
-        else:
-            st.warning("-----Could not generate an interactive graph from the extracted data.")
 
 
 #1st testing
