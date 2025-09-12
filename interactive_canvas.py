@@ -110,6 +110,46 @@ class InteractiveCanvas:
         
         if st.sidebar.button("📂 Load Design", help="Load saved canvas design"):
             self._load_canvas_design()
+        
+        # Component editing
+        st.sidebar.write("---")
+        st.sidebar.subheader("Component Editor")
+        
+        # Show current components for editing
+        if st.session_state.canvas_components:
+            st.sidebar.write("**User Components:**")
+            for comp_id, comp in st.session_state.canvas_components.items():
+                col1, col2 = st.sidebar.columns([2, 1])
+                with col1:
+                    st.write(f"• {comp['label']}")
+                with col2:
+                    if st.button("✏️", key=f"edit_{comp_id}", help=f"Edit {comp['label']}"):
+                        st.session_state[f"editing_{comp_id}"] = True
+                        st.rerun()
+            
+            # Show edit form for selected component
+            for comp_id, comp in st.session_state.canvas_components.items():
+                if st.session_state.get(f"editing_{comp_id}", False):
+                    st.sidebar.write(f"**Editing: {comp['label']}**")
+                    
+                    new_label = st.sidebar.text_input(
+                        "Component Name", 
+                        value=comp['label'],
+                        key=f"label_{comp_id}"
+                    )
+                    
+                    col1, col2 = st.sidebar.columns(2)
+                    with col1:
+                        if st.button("✅ Save", key=f"save_{comp_id}"):
+                            comp['label'] = new_label
+                            st.session_state[f"editing_{comp_id}"] = False
+                            st.rerun()
+                    with col2:
+                        if st.button("❌ Cancel", key=f"cancel_{comp_id}"):
+                            st.session_state[f"editing_{comp_id}"] = False
+                            st.rerun()
+        else:
+            st.sidebar.write("No user components added yet.")
     
     def _add_component_to_canvas(self, comp_type: str):
         """Add a new component to the canvas."""
@@ -120,10 +160,14 @@ class InteractiveCanvas:
         default_x = 400
         default_y = 300
         
+        # Generate a more descriptive default name
+        existing_count = len([c for c in st.session_state.canvas_components.values() if c['type'] == comp_type])
+        default_label = f"{props['label']}-{existing_count + 1:02d}"
+        
         component = {
             "id": component_id,
             "type": comp_type,
-            "label": f"New {props['label']}",
+            "label": default_label,
             "x": default_x,
             "y": default_y,
             "properties": props.copy()
@@ -452,6 +496,14 @@ class InteractiveCanvas:
                 // Canvas event handlers
                 canvas.on('mouse:down', (e) => {{
                     if (currentTool === 'line') {{
+                        // Check if clicking on an existing line to edit it
+                        const activeObject = canvas.getActiveObject();
+                        if (activeObject && activeObject.type === 'connection') {{
+                            // Remove the existing line
+                            canvas.remove(activeObject);
+                            canvas.renderAll();
+                        }}
+                        
                         isDrawingLine = true;
                         const pointer = canvas.getPointer(e.e);
                         lineStart = {{x: pointer.x, y: pointer.y}};
@@ -467,13 +519,24 @@ class InteractiveCanvas:
                 canvas.on('mouse:up', (e) => {{
                     if (currentTool === 'line' && isDrawingLine && lineStart) {{
                         const pointer = canvas.getPointer(e.e);
-                        const line = new fabric.Line([lineStart.x, lineStart.y, pointer.x, pointer.y], {{
-                            stroke: '#666',
-                            strokeWidth: 2,
-                            selectable: true,
-                            type: 'connection'
-                        }});
-                        canvas.add(line);
+                        
+                        // Only create line if it's long enough (avoid accidental clicks)
+                        const distance = Math.sqrt(
+                            Math.pow(pointer.x - lineStart.x, 2) + 
+                            Math.pow(pointer.y - lineStart.y, 2)
+                        );
+                        
+                        if (distance > 10) {{ // Minimum line length
+                            const line = new fabric.Line([lineStart.x, lineStart.y, pointer.x, pointer.y], {{
+                                stroke: '#666',
+                                strokeWidth: 2,
+                                selectable: true,
+                                type: 'connection',
+                                id: 'line_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9)
+                            }});
+                            canvas.add(line);
+                        }}
+                        
                         isDrawingLine = false;
                         lineStart = null;
                     }}
@@ -497,6 +560,28 @@ class InteractiveCanvas:
                 // Update info on changes
                 canvas.on('object:added', updateComponentInfo);
                 canvas.on('object:removed', updateComponentInfo);
+                
+                // Double-click to edit component labels
+                canvas.on('mouse:dblclick', (e) => {{
+                    const activeObject = canvas.getActiveObject();
+                    if (activeObject && (activeObject.type === 'user-component' || activeObject.type === 'ai-component')) {{
+                        const newLabel = prompt('Enter new component name:', activeObject.label || '');
+                        if (newLabel && newLabel.trim() !== '') {{
+                            activeObject.label = newLabel.trim();
+                            
+                            // Update the text in the group
+                            if (activeObject.getObjects) {{
+                                const textObj = activeObject.getObjects().find(obj => obj.type === 'text');
+                                if (textObj) {{
+                                    textObj.set('text', newLabel.trim());
+                                }}
+                            }}
+                            
+                            canvas.renderAll();
+                            updateComponentInfo();
+                        }}
+                    }}
+                }});
                 
                 // Render canvas
                 canvas.renderAll();

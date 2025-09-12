@@ -312,7 +312,8 @@ if st.session_state.extracted_data:
             else:
                 st.info("📊 View mode shows the final integrated design.")
                 # Render the integrated graph with both AI and user components
-                graph_path = build_knowledge_graph_from_tables(data)
+                canvas_data = canvas.get_canvas_data()
+                graph_path = build_knowledge_graph_from_tables(data, canvas_data)
                 if graph_path and os.path.exists(graph_path):
                     with open(graph_path, "r", encoding="utf-8") as f:
                         source_code = f.read()

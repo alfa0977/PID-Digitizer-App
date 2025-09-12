@@ -6,10 +6,11 @@ import matplotlib.patches as patches
 from matplotlib.backends.backend_pdf import PdfPages
 import networkx as nx
 
-def build_knowledge_graph_from_tables(data):
+def build_knowledge_graph_from_tables(data, canvas_data=None):
     """
     Builds an interactive knowledge graph from the category-based AI data,
     using bounding box coordinates for proper positioning.
+    Includes user-added components from canvas if provided.
     """
     net = Network(height="800px", width="100%", bgcolor="#f0f2f6", font_color="black", notebook=True, cdn_resources='in_line', directed=True)
     
@@ -99,6 +100,36 @@ def build_knowledge_graph_from_tables(data):
     add_nodes_from_category("Junctions", "junctions")
     add_nodes_from_category("Safety Devices", "safety_devices")
     
+    # Add user-added canvas components
+    if canvas_data and "user_components" in canvas_data:
+        for comp_id, comp in canvas_data["user_components"].items():
+            tag = comp.get("label", f"User_{comp_id}")
+            comp_type = comp.get("type", "equipment")
+            
+            # Get position from canvas
+            pos_x = comp.get("x", 400 + len(net.get_nodes()) * 50)
+            pos_y = comp.get("y", 300 + (len(net.get_nodes()) % 3) * 100)
+            
+            # Scale canvas coordinates to network coordinates (1200x700 -> 800x600)
+            network_x = (pos_x / 1200) * 800
+            network_y = (pos_y / 700) * 600
+            
+            node_positions[tag] = (network_x, network_y)
+            
+            # Get properties for component type
+            props = category_properties.get(comp_type.title(), {"color": "#95a5a6", "shape": "dot", "size": 15})
+            
+            # Create detailed title
+            title = f"<b>Tag:</b> {tag}<br><b>Category:</b> User {comp_type.title()}<br><b>Source:</b> User Added"
+            
+            # Add node with position
+            net.add_node(tag, 
+                       label=comp.get("label", tag), 
+                       title=title, 
+                       x=network_x,
+                       y=network_y,
+                       **props)
+    
     # Skip creating line nodes - we'll connect equipment directly
 
     # Add edges based on connections with orthogonal routing
@@ -154,6 +185,44 @@ def build_knowledge_graph_from_tables(data):
                     edge_width = 3
                 
                 create_orthogonal_edge(source, dest, "", edge_color, edge_width)
+    
+    # Enhanced connection generation - create connections based on proximity and logical relationships
+    def create_proximity_connections():
+        """Create connections between nearby components that might be connected."""
+        all_node_positions = {}
+        
+        # Get positions of all nodes
+        for node_id in all_nodes:
+            if node_id in node_positions:
+                all_node_positions[node_id] = node_positions[node_id]
+        
+        # Create connections between nearby equipment
+        equipment_nodes = [node_id for node_id in all_nodes if node_id in node_positions]
+        
+        for i, source in enumerate(equipment_nodes):
+            for dest in equipment_nodes[i+1:]:
+                if source in all_node_positions and dest in all_node_positions:
+                    source_pos = all_node_positions[source]
+                    dest_pos = all_node_positions[dest]
+                    
+                    # Calculate distance
+                    distance = ((source_pos[0] - dest_pos[0])**2 + (source_pos[1] - dest_pos[1])**2)**0.5
+                    
+                    # Connect if within reasonable distance (adjust threshold as needed)
+                    if distance < 200:  # Adjust this threshold based on your needs
+                        # Check if connection already exists
+                        existing_edges = net.get_edges()
+                        connection_exists = any(
+                            (edge['from'] == source and edge['to'] == dest) or 
+                            (edge['from'] == dest and edge['to'] == source)
+                            for edge in existing_edges
+                        )
+                        
+                        if not connection_exists:
+                            create_orthogonal_edge(source, dest, "", "#95a5a6", 1)  # Light gray for proximity connections
+    
+    # Create proximity-based connections
+    create_proximity_connections()
     
     # Add control relationships with orthogonal routing
     if "control_relationships" in data and data["control_relationships"]:
