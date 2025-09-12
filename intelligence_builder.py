@@ -449,17 +449,28 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="
         # Add edges (no labels for cleaner appearance)
         G.add_edge(source_id, waypoint_id)
         G.add_edge(waypoint_id, dest_id)
+        
+        # Debug: print waypoint creation
+        print(f"Created waypoint {waypoint_id} at ({waypoint1_x}, {waypoint1_y})")
+        print(f"Edges: {source_id} -> {waypoint_id} -> {dest_id}")
     
     # Add edges with orthogonal routing - connect equipment directly
     if "lines" in data and data["lines"]:
+        print(f"Processing {len(data['lines'])} lines for PDF")
         for line in data["lines"]:
             source = line.get('source_tag')
             dest = line.get('destination_tag')
             line_type = line.get('line_type', 'process')
             
+            print(f"Line: {source} -> {dest} (type: {line_type})")
+            
             # Direct connection between equipment with orthogonal routing
             if source and dest and source in G.nodes() and dest in G.nodes():
+                print(f"Creating connection: {source} -> {dest}")
                 create_orthogonal_edge_pdf(source, dest, "")
+            else:
+                print(f"Skipping line: {source} or {dest} not found in nodes")
+                print(f"Available nodes: {list(G.nodes())}")
     
     # Add control relationships with orthogonal routing
     if "control_relationships" in data and data["control_relationships"]:
@@ -507,8 +518,8 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="
             if node in node_positions:
                 pos = node_positions[node]
                 
-                # Skip waypoint nodes (they're invisible)
-                if node.startswith('waypoint_'):
+                # Skip waypoint nodes (they're invisible but positions are needed for edges)
+                if node.startswith('waypoint_') or node.startswith('user_waypoint_'):
                     continue
                     
                 attrs = node_attributes.get(node, {})
@@ -529,35 +540,39 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="
                            fontsize=8, ha='left', va='bottom')
         
         # Draw edges
+        print(f"Drawing {len(G.edges())} edges")
         for edge in G.edges():
+            print(f"Drawing edge: {edge[0]} -> {edge[1]}")
             if edge[0] in node_positions and edge[1] in node_positions:
                 pos1 = node_positions[edge[0]]
                 pos2 = node_positions[edge[1]]
+                print(f"  Positions: {pos1} -> {pos2}")
                 
                 # Different edge styles for different types
                 edge_data = G.get_edge_data(edge[0], edge[1])
                 edge_label = edge_data.get('label', '') if edge_data else ''
                 
-                # Determine line style
+                # Determine line style and color
                 if 'control' in str(edge_label).lower():
-                    line_style = 'r--'
+                    line_color = 'red'
+                    line_style = '--'
+                    line_width = 2
+                elif 'user_waypoint' in edge[0] or 'user_waypoint' in edge[1]:
+                    line_color = '#333333'
+                    line_style = '-'
                     line_width = 2
                 else:
-                    line_style = 'k-'
-                    line_width = 1.5
+                    line_color = '#333333'
+                    line_style = '-'
+                    line_width = 2
                 
-                # Draw orthogonal line segments
-                if edge[0].startswith('waypoint_') or edge[1].startswith('waypoint_'):
-                    # This is part of an orthogonal connection
-                    ax.plot([pos1[0], pos2[0]], [pos1[1], pos2[1]], 
-                           line_style, linewidth=line_width, alpha=0.6)
-                else:
-                    # Regular edge
-                    ax.plot([pos1[0], pos2[0]], [pos1[1], pos2[1]], 
-                           line_style, linewidth=line_width, alpha=0.6)
+                # Draw all line segments (including waypoint connections)
+                ax.plot([pos1[0], pos2[0]], [pos1[1], pos2[1]], 
+                       color=line_color, linestyle=line_style, linewidth=line_width, alpha=0.8)
                 
                 # Add edge label (only for non-waypoint edges)
-                if not (edge[0].startswith('waypoint_') or edge[1].startswith('waypoint_')):
+                if not (edge[0].startswith('waypoint_') or edge[1].startswith('waypoint_') or 
+                        edge[0].startswith('user_waypoint_') or edge[1].startswith('user_waypoint_')):
                     mid_x = (pos1[0] + pos2[0]) / 2
                     mid_y = (pos1[1] + pos2[1]) / 2
                     if edge_label:
