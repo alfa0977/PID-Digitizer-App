@@ -76,10 +76,10 @@ def build_knowledge_graph_from_tables(data):
                     node_positions[tag] = (pos_x, pos_y)
                 
                 # Create detailed title
-                title = f"<b>Tag:</b> {tag}<br><b>Category:</b> {category_name}<br>"
-                for key, value in item.items():
+                    title = f"<b>Tag:</b> {tag}<br><b>Category:</b> {category_name}<br>"
+                    for key, value in item.items():
                     if key not in ['tag', 'bounding_box', 'label', 'junction_id']:
-                        title += f"<b>{key.replace('_', ' ').capitalize()}:</b> {value}<br>"
+                            title += f"<b>{key.replace('_', ' ').capitalize()}:</b> {value}<br>"
                 
                 # Create better label - prefer description/type over tag
                 display_label = item.get('description') or item.get('type') or tag
@@ -155,13 +155,11 @@ def build_knowledge_graph_from_tables(data):
                     color="transparent",
                     borderWidth=0)
         
-        # Add edges: source -> waypoint -> destination
+        # Add edges: source -> waypoint -> destination (no labels)
         net.add_edge(source_id, waypoint_id, 
-                    title=title,
                     color=color,
                     width=width)
         net.add_edge(waypoint_id, dest_id,
-                    title=title,
                     color=color,
                     width=width)
     
@@ -239,7 +237,7 @@ def build_knowledge_graph_from_tables(data):
     return output_path
 
 
-def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
+def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="None", drawing_number="None", system_number="None", revision="None"):
     """
     Exports the P&ID graph as a PDF file with proper positioning based on bounding boxes.
     """
@@ -453,7 +451,7 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
         ax.set_ylim(0, 8)
         ax.set_aspect('equal')
         ax.grid(True, alpha=0.3)
-        ax.set_title('P&ID Process Flow Diagram', fontsize=16, fontweight='bold')
+        ax.set_title(drawing_name, fontsize=16, fontweight='bold')
         
         # Add legend
         legend_elements = []
@@ -464,14 +462,12 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
         ax.legend(handles=legend_elements, loc='upper right', bbox_to_anchor=(1, 1))
         
         # Add metadata
-        metadata = data.get('metadata', {})
-        if metadata:
-            metadata_text = f"Drawing: {metadata.get('drawing_title', 'N/A')}\n"
-            metadata_text += f"Number: {metadata.get('drawing_number', 'N/A')}\n"
-            metadata_text += f"Revision: {metadata.get('revision', 'N/A')}"
-            ax.text(0.02, 0.98, metadata_text, transform=ax.transAxes, 
-                   fontsize=8, verticalalignment='top',
-                   bbox=dict(boxstyle="round,pad=0.3", facecolor='lightgray', alpha=0.8))
+        metadata_text = f"Drawing Number: {drawing_number}\n"
+        metadata_text += f"System Number: {system_number}\n"
+        metadata_text += f"Revision: {revision}"
+        ax.text(0.02, 0.98, metadata_text, transform=ax.transAxes, 
+               fontsize=8, verticalalignment='top',
+               bbox=dict(boxstyle="round,pad=0.3", facecolor='lightgray', alpha=0.8))
         
         plt.tight_layout()
         pdf.savefig(fig, dpi=300, bbox_inches='tight')

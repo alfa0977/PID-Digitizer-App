@@ -285,27 +285,44 @@ if st.session_state.extracted_data:
     with tab2:
         st.info("You can drag nodes, zoom, and hover over components to see their details.")
         
-        # Add PDF export button
-        col1, col2 = st.columns([3, 1])
+        # PDF Export Section
+        st.subheader("📄 PDF Export")
+        
+        # Input fields for PDF metadata
+        col1, col2 = st.columns(2)
+        with col1:
+            drawing_name = st.text_input("Drawing Name", value="P&ID Process Flow Diagram", help="This will appear as the main title on the PDF")
+            drawing_number = st.text_input("Drawing Number", value="None", help="Drawing number for the PDF")
         with col2:
-            if st.button("📄 Export Graph as PDF", use_container_width=True):
-                try:
-                    pdf_path = export_graph_as_pdf(data, f"temp_uploads/{os.path.splitext(st.session_state.uploaded_file_name)[0]}_graph.pdf")
-                    if pdf_path and os.path.exists(pdf_path):
-                        with open(pdf_path, "rb") as pdf_file:
-                            pdf_data = pdf_file.read()
-                        st.download_button(
-                            "📥 Download PDF",
-                            pdf_data,
-                            f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_interactive_graph.pdf",
-                            "application/pdf",
-                            use_container_width=True
-                        )
-                        os.remove(pdf_path)
-                    else:
-                        st.error("Failed to generate PDF export")
-                except Exception as e:
-                    st.error(f"PDF export failed: {str(e)}")
+            system_number = st.text_input("System Number", value="None", help="System number for the PDF")
+            revision = st.text_input("Revision", value="None", help="Revision number for the PDF")
+        
+        # PDF Export button
+        if st.button("📄 Generate PDF", use_container_width=True):
+            try:
+                pdf_path = export_graph_as_pdf(
+                    data, 
+                    f"temp_uploads/{os.path.splitext(st.session_state.uploaded_file_name)[0]}_graph.pdf",
+                    drawing_name=drawing_name,
+                    drawing_number=drawing_number,
+                    system_number=system_number,
+                    revision=revision
+                )
+                if pdf_path and os.path.exists(pdf_path):
+                    with open(pdf_path, "rb") as pdf_file:
+                        pdf_data = pdf_file.read()
+                    st.download_button(
+                        "📥 Download PDF",
+                        pdf_data,
+                        f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_interactive_graph.pdf",
+                        "application/pdf",
+                        use_container_width=True
+                    )
+                    os.remove(pdf_path)
+                else:
+                    st.error("Failed to generate PDF export")
+            except Exception as e:
+                st.error(f"PDF export failed: {str(e)}")
         
         graph_path = build_knowledge_graph_from_tables(data)
         if graph_path and os.path.exists(graph_path):
