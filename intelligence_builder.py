@@ -99,34 +99,7 @@ def build_knowledge_graph_from_tables(data):
     add_nodes_from_category("Junctions", "junctions")
     add_nodes_from_category("Safety Devices", "safety_devices")
     
-    # Add line nodes (for line number tags)
-    if "lines" in data and data["lines"]:
-        for line in data["lines"]:
-            line_tag = line.get('line_number_tag')
-            if line_tag and line_tag not in net.get_nodes():
-                bbox = line.get('bounding_box')
-                if bbox and len(bbox) == 4:
-                    x1, y1, x2, y2 = bbox
-                    center_x = (x1 + x2) / 2
-                    center_y = (y1 + y2) / 2
-                    pos_x = (center_x / 1000) * 800
-                    pos_y = (center_y / 1000) * 600
-                    node_positions[line_tag] = (pos_x, pos_y)
-                else:
-                    pos_x = 400 + len(net.get_nodes()) * 30
-                    pos_y = 200 + (len(net.get_nodes()) % 4) * 80
-                    node_positions[line_tag] = (pos_x, pos_y)
-                
-                title = f"<b>Line:</b> {line_tag}<br><b>Type:</b> {line.get('line_type', 'Unknown')}<br>"
-                title += f"<b>Source:</b> {line.get('source_tag', 'Unknown')}<br>"
-                title += f"<b>Destination:</b> {line.get('destination_tag', 'Unknown')}<br>"
-                
-                net.add_node(line_tag,
-                           label="",  # No label for line nodes
-                           title=title,
-                           x=node_positions[line_tag][0],
-                           y=node_positions[line_tag][1],
-                           **category_properties["Lines"])
+    # Skip creating line nodes - we'll connect equipment directly
 
     # Add edges based on connections with orthogonal routing
     all_nodes = net.get_nodes()
@@ -163,33 +136,24 @@ def build_knowledge_graph_from_tables(data):
                     color=color,
                     width=width)
     
-    # Connect equipment through lines
+    # Connect equipment directly through lines
     if "lines" in data and data["lines"]:
         for line in data["lines"]:
             source = line.get('source_tag')
             dest = line.get('destination_tag')
-            line_tag = line.get('line_number_tag')
             line_type = line.get('line_type', 'process')
             
-            # If we have a line tag, connect through the line node
-            if line_tag and line_tag in all_nodes:
-                # Connect source to line with orthogonal routing
-                if source and source in all_nodes:
-                    create_orthogonal_edge(source, line_tag, 
-                                         f"Line: {line_tag} ({line_type})",
-                                         "#666666", 2)
+            # Direct connection between equipment with orthogonal routing
+            if source and dest and source in all_nodes and dest in all_nodes:
+                # Choose color based on line type
+                if line_type in ['instrument_signal', 'electrical_signal', 'pneumatic']:
+                    edge_color = "#e74c3c"  # Red for signal lines
+                    edge_width = 2
+                else:
+                    edge_color = "#666666"  # Gray for process lines
+                    edge_width = 3
                 
-                # Connect line to destination with orthogonal routing
-                if dest and dest in all_nodes:
-                    create_orthogonal_edge(line_tag, dest,
-                                         f"Line: {line_tag} ({line_type})",
-                                         "#666666", 2)
-            else:
-                # Direct connection between equipment with orthogonal routing
-                if source and dest and source in all_nodes and dest in all_nodes:
-                    create_orthogonal_edge(source, dest,
-                                         f"Process Line ({line_type})",
-                                         "#666666", 2)
+                create_orthogonal_edge(source, dest, "", edge_color, edge_width)
     
     # Add control relationships with orthogonal routing
     if "control_relationships" in data and data["control_relationships"]:
@@ -300,32 +264,7 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="
     add_nodes_from_category("Junctions", "junctions")
     add_nodes_from_category("Safety Devices", "safety_devices")
     
-    # Add line nodes
-    if "lines" in data and data["lines"]:
-        for line in data["lines"]:
-            line_tag = line.get('line_number_tag')
-            if line_tag and line_tag not in G.nodes():
-                bbox = line.get('bounding_box')
-                if bbox and len(bbox) == 4:
-                    x1, y1, x2, y2 = bbox
-                    center_x = (x1 + x2) / 2
-                    center_y = (y1 + y2) / 2
-                    pos_x = (center_x / 1000) * 10
-                    pos_y = (center_y / 1000) * 8
-                    node_positions[line_tag] = (pos_x, pos_y)
-                else:
-                    pos_x = 5 + len(G.nodes()) * 0.3
-                    pos_y = 2 + (len(G.nodes()) % 4) * 0.8
-                    node_positions[line_tag] = (pos_x, pos_y)
-                
-                node_attributes[line_tag] = {
-                    'category': 'Lines',
-                    'style': category_styles["Lines"],
-                    'details': {k: v for k, v in line.items() if k not in ['line_number_tag', 'bounding_box']},
-                    'display_label': line_tag
-                }
-                
-                G.add_node(line_tag)
+    # Skip creating line nodes for PDF - connect equipment directly
     
     def create_orthogonal_edge_pdf(source_id, dest_id, label):
         """Create orthogonal edge for PDF with waypoints"""
@@ -348,24 +287,16 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="
         G.add_edge(source_id, waypoint_id)
         G.add_edge(waypoint_id, dest_id)
     
-    # Add edges with orthogonal routing
+    # Add edges with orthogonal routing - connect equipment directly
     if "lines" in data and data["lines"]:
         for line in data["lines"]:
             source = line.get('source_tag')
             dest = line.get('destination_tag')
-            line_tag = line.get('line_number_tag')
             line_type = line.get('line_type', 'process')
             
-            if line_tag and line_tag in G.nodes():
-                # Connect through line node with orthogonal routing
-                if source and source in G.nodes():
-                    create_orthogonal_edge_pdf(source, line_tag, "")
-                if dest and dest in G.nodes():
-                    create_orthogonal_edge_pdf(line_tag, dest, "")
-            else:
-                # Direct connection with orthogonal routing
-                if source and dest and source in G.nodes() and dest in G.nodes():
-                    create_orthogonal_edge_pdf(source, dest, "")
+            # Direct connection between equipment with orthogonal routing
+            if source and dest and source in G.nodes() and dest in G.nodes():
+                create_orthogonal_edge_pdf(source, dest, "")
     
     # Add control relationships with orthogonal routing
     if "control_relationships" in data and data["control_relationships"]:
