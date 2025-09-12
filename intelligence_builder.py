@@ -42,7 +42,7 @@ def build_knowledge_graph_from_tables(data):
 
     # Store all nodes with their positions for edge calculation
     node_positions = {}
-    
+
     def add_nodes_from_category(category_name, category_key):
         if category_key in data and data[category_key]:
             props = category_properties.get(category_name, {"color": "#95a5a6", "shape": "dot", "size": 15})
@@ -76,10 +76,10 @@ def build_knowledge_graph_from_tables(data):
                     node_positions[tag] = (pos_x, pos_y)
                 
                 # Create detailed title
-                title = f"<b>Tag:</b> {tag}<br><b>Category:</b> {category_name}<br>"
-                for key, value in item.items():
+                    title = f"<b>Tag:</b> {tag}<br><b>Category:</b> {category_name}<br>"
+                    for key, value in item.items():
                     if key not in ['tag', 'bounding_box', 'label', 'junction_id']:
-                        title += f"<b>{key.replace('_', ' ').capitalize()}:</b> {value}<br>"
+                            title += f"<b>{key.replace('_', ' ').capitalize()}:</b> {value}<br>"
                 
                 # Create better label - prefer description/type over tag
                 display_label = item.get('description') or item.get('type') or tag
@@ -128,8 +128,42 @@ def build_knowledge_graph_from_tables(data):
                            y=node_positions[line_tag][1],
                            **category_properties["Lines"])
 
-    # Add edges based on connections
+    # Add edges based on connections with orthogonal routing
     all_nodes = net.get_nodes()
+    
+    def create_orthogonal_edge(source_id, dest_id, title, color="#666666", width=2):
+        """Create an edge with orthogonal routing (horizontal/vertical lines)"""
+        if source_id not in node_positions or dest_id not in node_positions:
+            return
+            
+        source_pos = node_positions[source_id]
+        dest_pos = node_positions[dest_id]
+        
+        # Calculate orthogonal waypoints
+        # Strategy: Go horizontal first, then vertical (L-shape)
+        mid_x = (source_pos[0] + dest_pos[0]) / 2
+        mid_y = source_pos[1]  # Start at source Y level
+        
+        # Create intermediate waypoint node (invisible)
+        waypoint_id = f"waypoint_{source_id}_{dest_id}"
+        
+        # Add invisible waypoint node
+        net.add_node(waypoint_id, 
+                    x=mid_x, 
+                    y=mid_y,
+                    size=0,  # Invisible
+                    color="transparent",
+                    borderWidth=0)
+        
+        # Add edges: source -> waypoint -> destination
+        net.add_edge(source_id, waypoint_id, 
+                    title=title,
+                    color=color,
+                    width=width)
+        net.add_edge(waypoint_id, dest_id,
+                    title=title,
+                    color=color,
+                    width=width)
     
     # Connect equipment through lines
     if "lines" in data and data["lines"]:
@@ -141,28 +175,25 @@ def build_knowledge_graph_from_tables(data):
             
             # If we have a line tag, connect through the line node
             if line_tag and line_tag in all_nodes:
-                # Connect source to line
+                # Connect source to line with orthogonal routing
                 if source and source in all_nodes:
-                    net.add_edge(source, line_tag, 
-                               title=f"Line: {line_tag} ({line_type})",
-                               color="#666666",
-                               width=2)
+                    create_orthogonal_edge(source, line_tag, 
+                                         f"Line: {line_tag} ({line_type})",
+                                         "#666666", 2)
                 
-                # Connect line to destination
+                # Connect line to destination with orthogonal routing
                 if dest and dest in all_nodes:
-                    net.add_edge(line_tag, dest,
-                               title=f"Line: {line_tag} ({line_type})",
-                               color="#666666", 
-                               width=2)
+                    create_orthogonal_edge(line_tag, dest,
+                                         f"Line: {line_tag} ({line_type})",
+                                         "#666666", 2)
             else:
-                # Direct connection between equipment if no line node
+                # Direct connection between equipment with orthogonal routing
                 if source and dest and source in all_nodes and dest in all_nodes:
-                    net.add_edge(source, dest,
-                               title=f"Process Line ({line_type})",
-                               color="#666666",
-                               width=2)
+                    create_orthogonal_edge(source, dest,
+                                         f"Process Line ({line_type})",
+                                         "#666666", 2)
     
-    # Add control relationships
+    # Add control relationships with orthogonal routing
     if "control_relationships" in data and data["control_relationships"]:
         for rel in data["control_relationships"]:
             source = rel.get('source_tag')
@@ -171,11 +202,9 @@ def build_knowledge_graph_from_tables(data):
             
             if source and dest and source in all_nodes and dest in all_nodes:
                 edge_color = "#e74c3c" if rel_type == "controls" else "#f39c12"
-                net.add_edge(source, dest,
-                           title=f"{rel_type.title()}: {source} → {dest}",
-                           color=edge_color,
-                           width=3,
-                           dashes=True)
+                create_orthogonal_edge(source, dest,
+                                     f"{rel_type.title()}: {source} → {dest}",
+                                     edge_color, 3)
 
     # Generate HTML with enhanced styling
     output_dir = "temp_uploads"
@@ -300,7 +329,28 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
                 
                 G.add_node(line_tag)
     
-    # Add edges
+    def create_orthogonal_edge_pdf(source_id, dest_id, label):
+        """Create orthogonal edge for PDF with waypoints"""
+        if source_id not in node_positions or dest_id not in node_positions:
+            return
+            
+        source_pos = node_positions[source_id]
+        dest_pos = node_positions[dest_id]
+        
+        # Calculate orthogonal waypoints (L-shape)
+        mid_x = (source_pos[0] + dest_pos[0]) / 2
+        mid_y = source_pos[1]
+        
+        # Add waypoint node
+        waypoint_id = f"waypoint_{source_id}_{dest_id}"
+        node_positions[waypoint_id] = (mid_x, mid_y)
+        G.add_node(waypoint_id)
+        
+        # Add edges
+        G.add_edge(source_id, waypoint_id, label=label)
+        G.add_edge(waypoint_id, dest_id, label=label)
+    
+    # Add edges with orthogonal routing
     if "lines" in data and data["lines"]:
         for line in data["lines"]:
             source = line.get('source_tag')
@@ -309,23 +359,24 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
             line_type = line.get('line_type', 'process')
             
             if line_tag and line_tag in G.nodes():
-                # Connect through line node
+                # Connect through line node with orthogonal routing
                 if source and source in G.nodes():
-                    G.add_edge(source, line_tag, label=f"{line_tag} ({line_type})")
+                    create_orthogonal_edge_pdf(source, line_tag, f"{line_tag} ({line_type})")
                 if dest and dest in G.nodes():
-                    G.add_edge(line_tag, dest, label=f"{line_tag} ({line_type})")
+                    create_orthogonal_edge_pdf(line_tag, dest, f"{line_tag} ({line_type})")
             else:
-                # Direct connection
+                # Direct connection with orthogonal routing
                 if source and dest and source in G.nodes() and dest in G.nodes():
-                    G.add_edge(source, dest, label=f"Process Line ({line_type})")
+                    create_orthogonal_edge_pdf(source, dest, f"Process Line ({line_type})")
     
-    # Add control relationships
+    # Add control relationships with orthogonal routing
     if "control_relationships" in data and data["control_relationships"]:
         for rel in data["control_relationships"]:
             source = rel.get('source_tag')
             dest = rel.get('destination_tag')
+            rel_type = rel.get('relationship_type', 'controls')
             if source and dest and source in G.nodes() and dest in G.nodes():
-                G.add_edge(source, dest, label=rel.get('relationship_type', 'controls'))
+                create_orthogonal_edge_pdf(source, dest, rel_type)
     
     if not G.nodes():
         return None
@@ -338,6 +389,11 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
         for node in G.nodes():
             if node in node_positions:
                 pos = node_positions[node]
+                
+                # Skip waypoint nodes (they're invisible)
+                if node.startswith('waypoint_'):
+                    continue
+                    
                 attrs = node_attributes.get(node, {})
                 style = attrs.get('style', category_styles["Equipment"])
                 
@@ -365,20 +421,32 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
                 edge_data = G.get_edge_data(edge[0], edge[1])
                 edge_label = edge_data.get('label', '') if edge_data else ''
                 
+                # Determine line style
                 if 'control' in str(edge_label).lower():
-                    ax.plot([pos1[0], pos2[0]], [pos1[1], pos2[1]], 
-                           'r--', linewidth=2, alpha=0.7)
+                    line_style = 'r--'
+                    line_width = 2
                 else:
-                    ax.plot([pos1[0], pos2[0]], [pos1[1], pos2[1]], 
-                           'k-', linewidth=1.5, alpha=0.6)
+                    line_style = 'k-'
+                    line_width = 1.5
                 
-                # Add edge label
-                mid_x = (pos1[0] + pos2[0]) / 2
-                mid_y = (pos1[1] + pos2[1]) / 2
-                if edge_label:
-                    ax.annotate(edge_label, (mid_x, mid_y),
-                               fontsize=6, ha='center', va='center',
-                               bbox=dict(boxstyle="round,pad=0.2", facecolor='white', alpha=0.8))
+                # Draw orthogonal line segments
+                if edge[0].startswith('waypoint_') or edge[1].startswith('waypoint_'):
+                    # This is part of an orthogonal connection
+                    ax.plot([pos1[0], pos2[0]], [pos1[1], pos2[1]], 
+                           line_style, linewidth=line_width, alpha=0.6)
+                else:
+                    # Regular edge
+                    ax.plot([pos1[0], pos2[0]], [pos1[1], pos2[1]], 
+                           line_style, linewidth=line_width, alpha=0.6)
+                
+                # Add edge label (only for non-waypoint edges)
+                if not (edge[0].startswith('waypoint_') or edge[1].startswith('waypoint_')):
+                    mid_x = (pos1[0] + pos2[0]) / 2
+                    mid_y = (pos1[1] + pos2[1]) / 2
+                    if edge_label:
+                        ax.annotate(edge_label, (mid_x, mid_y),
+                                   fontsize=6, ha='center', va='center',
+                                   bbox=dict(boxstyle="round,pad=0.2", facecolor='white', alpha=0.8))
         
         # Set up the plot
         ax.set_xlim(0, 10)
@@ -408,6 +476,6 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
         plt.tight_layout()
         pdf.savefig(fig, dpi=300, bbox_inches='tight')
         plt.close()
-    
+        
     return output_path
 
