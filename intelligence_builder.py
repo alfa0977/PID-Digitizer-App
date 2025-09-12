@@ -164,16 +164,16 @@ def build_knowledge_graph_from_tables(data, canvas_data=None):
         # Create intermediate waypoint node (invisible)
         waypoint_id = f"waypoint_{source_id}_{dest_id}"
         
-        # Add invisible waypoint node
+        # Add invisible waypoint node (visible but no label)
         net.add_node(waypoint_id, 
                     x=waypoint1_x, 
                     y=waypoint1_y,
-                    size=0,  # Invisible
+                    size=0,  # Invisible node
                     color="transparent",
                     borderWidth=0,
                     label="",  # No label
                     font={"size": 0},  # No font size
-                    hidden=True)  # Completely hidden
+                    hidden=False)  # Keep node for connections
         
         # Add edges: source -> waypoint -> destination (no labels, with arrows)
         net.add_edge(source_id, waypoint_id, 
@@ -281,25 +281,43 @@ def build_knowledge_graph_from_tables(data, canvas_data=None):
             border-radius: 4px !important;
             padding: 8px !important;
         }
-        /* Hide waypoint labels */
+        /* Hide waypoint labels but keep connections */
         .vis-network .vis-label[data-id*="waypoint"] {
             display: none !important;
         }
         .vis-network .vis-label[data-id*="user_waypoint"] {
             display: none !important;
         }
+        /* Ensure waypoint nodes are invisible but connections remain */
+        .vis-network .vis-node[data-id*="waypoint"] {
+            opacity: 0 !important;
+        }
+        .vis-network .vis-node[data-id*="user_waypoint"] {
+            opacity: 0 !important;
+        }
         </style>
         <script>
-        // Additional JavaScript to hide waypoint labels
+        // Additional JavaScript to hide waypoint labels but keep connections
         document.addEventListener('DOMContentLoaded', function() {
             setTimeout(function() {
                 const network = document.querySelector('.vis-network');
                 if (network) {
+                    // Hide waypoint labels
                     const labels = network.querySelectorAll('.vis-label');
                     labels.forEach(function(label) {
                         const id = label.getAttribute('data-id');
                         if (id && (id.includes('waypoint') || id.includes('user_waypoint'))) {
                             label.style.display = 'none';
+                        }
+                    });
+                    
+                    // Make waypoint nodes invisible but keep them for connections
+                    const nodes = network.querySelectorAll('.vis-node');
+                    nodes.forEach(function(node) {
+                        const id = node.getAttribute('data-id');
+                        if (id && (id.includes('waypoint') || id.includes('user_waypoint'))) {
+                            node.style.opacity = '0';
+                            node.style.pointerEvents = 'none';
                         }
                     });
                 }
