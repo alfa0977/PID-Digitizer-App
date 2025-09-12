@@ -122,7 +122,7 @@ def build_knowledge_graph_from_tables(data):
                 title += f"<b>Destination:</b> {line.get('destination_tag', 'Unknown')}<br>"
                 
                 net.add_node(line_tag,
-                           label=line_tag,
+                           label="",  # No label for line nodes
                            title=title,
                            x=node_positions[line_tag][0],
                            y=node_positions[line_tag][1],
@@ -139,18 +139,18 @@ def build_knowledge_graph_from_tables(data):
         source_pos = node_positions[source_id]
         dest_pos = node_positions[dest_id]
         
-        # Calculate orthogonal waypoints
-        # Strategy: Go horizontal first, then vertical (L-shape)
-        mid_x = (source_pos[0] + dest_pos[0]) / 2
-        mid_y = source_pos[1]  # Start at source Y level
+        # Calculate orthogonal waypoints for L-shape routing
+        # Strategy: Go horizontal first, then vertical
+        waypoint1_x = dest_pos[0]  # Same X as destination
+        waypoint1_y = source_pos[1]  # Same Y as source
         
         # Create intermediate waypoint node (invisible)
         waypoint_id = f"waypoint_{source_id}_{dest_id}"
         
         # Add invisible waypoint node
         net.add_node(waypoint_id, 
-                    x=mid_x, 
-                    y=mid_y,
+                    x=waypoint1_x, 
+                    y=waypoint1_y,
                     size=0,  # Invisible
                     color="transparent",
                     borderWidth=0)
@@ -335,18 +335,18 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="
         source_pos = node_positions[source_id]
         dest_pos = node_positions[dest_id]
         
-        # Calculate orthogonal waypoints (L-shape)
-        mid_x = (source_pos[0] + dest_pos[0]) / 2
-        mid_y = source_pos[1]
+        # Calculate orthogonal waypoints for L-shape routing
+        waypoint1_x = dest_pos[0]  # Same X as destination
+        waypoint1_y = source_pos[1]  # Same Y as source
         
         # Add waypoint node
         waypoint_id = f"waypoint_{source_id}_{dest_id}"
-        node_positions[waypoint_id] = (mid_x, mid_y)
+        node_positions[waypoint_id] = (waypoint1_x, waypoint1_y)
         G.add_node(waypoint_id)
         
-        # Add edges
-        G.add_edge(source_id, waypoint_id, label=label)
-        G.add_edge(waypoint_id, dest_id, label=label)
+        # Add edges (no labels for cleaner appearance)
+        G.add_edge(source_id, waypoint_id)
+        G.add_edge(waypoint_id, dest_id)
     
     # Add edges with orthogonal routing
     if "lines" in data and data["lines"]:
@@ -359,13 +359,13 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="
             if line_tag and line_tag in G.nodes():
                 # Connect through line node with orthogonal routing
                 if source and source in G.nodes():
-                    create_orthogonal_edge_pdf(source, line_tag, f"{line_tag} ({line_type})")
+                    create_orthogonal_edge_pdf(source, line_tag, "")
                 if dest and dest in G.nodes():
-                    create_orthogonal_edge_pdf(line_tag, dest, f"{line_tag} ({line_type})")
+                    create_orthogonal_edge_pdf(line_tag, dest, "")
             else:
                 # Direct connection with orthogonal routing
                 if source and dest and source in G.nodes() and dest in G.nodes():
-                    create_orthogonal_edge_pdf(source, dest, f"Process Line ({line_type})")
+                    create_orthogonal_edge_pdf(source, dest, "")
     
     # Add control relationships with orthogonal routing
     if "control_relationships" in data and data["control_relationships"]:
@@ -374,7 +374,7 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf", drawing_name="
             dest = rel.get('destination_tag')
             rel_type = rel.get('relationship_type', 'controls')
             if source and dest and source in G.nodes() and dest in G.nodes():
-                create_orthogonal_edge_pdf(source, dest, rel_type)
+                create_orthogonal_edge_pdf(source, dest, "")
     
     if not G.nodes():
         return None
