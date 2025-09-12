@@ -27,6 +27,19 @@ def build_knowledge_graph_from_tables(data, canvas_data=None):
         "dragNodes": true,
         "dragView": true,
         "zoomView": true
+      },
+      "edges": {
+        "font": {
+          "size": 0,
+          "color": "transparent"
+        },
+        "labelHighlightBold": false
+      },
+      "nodes": {
+        "font": {
+          "size": 12,
+          "color": "black"
+        }
       }
     }
     """)
@@ -158,18 +171,22 @@ def build_knowledge_graph_from_tables(data, canvas_data=None):
                     size=0,  # Invisible
                     color="transparent",
                     borderWidth=0,
-                    label="")  # No label
+                    label="",  # No label
+                    font={"size": 0},  # No font size
+                    hidden=True)  # Completely hidden
         
         # Add edges: source -> waypoint -> destination (no labels, with arrows)
         net.add_edge(source_id, waypoint_id, 
                     color=color,
                     width=width,
                     label="",
+                    font={"size": 0},
                     arrows="to")
         net.add_edge(waypoint_id, dest_id,
                     color=color,
                     width=width,
                     label="",
+                    font={"size": 0},
                     arrows="to")
     
     # Connect equipment directly through lines
@@ -249,7 +266,7 @@ def build_knowledge_graph_from_tables(data, canvas_data=None):
     
     html_content = net.generate_html()
     
-    # Add custom CSS for better styling
+    # Add custom CSS for better styling and hide waypoint labels
     enhanced_html = html_content.replace(
         '</head>',
         '''
@@ -264,7 +281,31 @@ def build_knowledge_graph_from_tables(data, canvas_data=None):
             border-radius: 4px !important;
             padding: 8px !important;
         }
+        /* Hide waypoint labels */
+        .vis-network .vis-label[data-id*="waypoint"] {
+            display: none !important;
+        }
+        .vis-network .vis-label[data-id*="user_waypoint"] {
+            display: none !important;
+        }
         </style>
+        <script>
+        // Additional JavaScript to hide waypoint labels
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(function() {
+                const network = document.querySelector('.vis-network');
+                if (network) {
+                    const labels = network.querySelectorAll('.vis-label');
+                    labels.forEach(function(label) {
+                        const id = label.getAttribute('data-id');
+                        if (id && (id.includes('waypoint') || id.includes('user_waypoint'))) {
+                            label.style.display = 'none';
+                        }
+                    });
+                }
+            }, 1000);
+        });
+        </script>
         </head>
         '''
     )
