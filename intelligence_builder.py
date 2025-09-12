@@ -76,10 +76,10 @@ def build_knowledge_graph_from_tables(data):
                     node_positions[tag] = (pos_x, pos_y)
                 
                 # Create detailed title
-                    title = f"<b>Tag:</b> {tag}<br><b>Category:</b> {category_name}<br>"
-                    for key, value in item.items():
-                        if key not in ['tag', 'bounding_box', 'label', 'junction_id']:
-                            title += f"<b>{key.replace('_', ' ').capitalize()}:</b> {value}<br>"
+                title = f"<b>Tag:</b> {tag}<br><b>Category:</b> {category_name}<br>"
+                for key, value in item.items():
+                    if key not in ['tag', 'bounding_box', 'label', 'junction_id']:
+                        title += f"<b>{key.replace('_', ' ').capitalize()}:</b> {value}<br>"
                 
                 # Create better label - prefer description/type over tag
                 display_label = item.get('description') or item.get('type') or tag
