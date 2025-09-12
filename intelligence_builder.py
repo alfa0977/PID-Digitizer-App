@@ -81,9 +81,12 @@ def build_knowledge_graph_from_tables(data):
                     if key not in ['tag', 'bounding_box', 'label', 'junction_id']:
                         title += f"<b>{key.replace('_', ' ').capitalize()}:</b> {value}<br>"
                 
+                # Create better label - prefer description/type over tag
+                display_label = item.get('description') or item.get('type') or tag
+                
                 # Add node with position
                 net.add_node(tag, 
-                           label=tag, 
+                           label=display_label, 
                            title=title, 
                            x=node_positions[tag][0],
                            y=node_positions[tag][1],
@@ -134,20 +137,30 @@ def build_knowledge_graph_from_tables(data):
             source = line.get('source_tag')
             dest = line.get('destination_tag')
             line_tag = line.get('line_number_tag')
+            line_type = line.get('line_type', 'process')
             
-            # Connect source to line
-            if source and source in all_nodes and line_tag and line_tag in all_nodes:
-                net.add_edge(source, line_tag, 
-                           title=f"Line: {line_tag}",
-                           color="#666666",
-                           width=2)
-            
-            # Connect line to destination
-            if dest and dest in all_nodes and line_tag and line_tag in all_nodes:
-                net.add_edge(line_tag, dest,
-                           title=f"Line: {line_tag}",
-                           color="#666666", 
-                           width=2)
+            # If we have a line tag, connect through the line node
+            if line_tag and line_tag in all_nodes:
+                # Connect source to line
+                if source and source in all_nodes:
+                    net.add_edge(source, line_tag, 
+                               title=f"Line: {line_tag} ({line_type})",
+                               color="#666666",
+                               width=2)
+                
+                # Connect line to destination
+                if dest and dest in all_nodes:
+                    net.add_edge(line_tag, dest,
+                               title=f"Line: {line_tag} ({line_type})",
+                               color="#666666", 
+                               width=2)
+            else:
+                # Direct connection between equipment if no line node
+                if source and dest and source in all_nodes and dest in all_nodes:
+                    net.add_edge(source, dest,
+                               title=f"Process Line ({line_type})",
+                               color="#666666",
+                               width=2)
     
     # Add control relationships
     if "control_relationships" in data and data["control_relationships"]:
@@ -247,7 +260,8 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
                 node_attributes[tag] = {
                     'category': category_name,
                     'style': style,
-                    'details': {k: v for k, v in item.items() if k not in ['tag', 'bounding_box', 'label', 'junction_id']}
+                    'details': {k: v for k, v in item.items() if k not in ['tag', 'bounding_box', 'label', 'junction_id']},
+                    'display_label': item.get('description') or item.get('type') or tag
                 }
                 
                 G.add_node(tag)
@@ -280,7 +294,8 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
                 node_attributes[line_tag] = {
                     'category': 'Lines',
                     'style': category_styles["Lines"],
-                    'details': {k: v for k, v in line.items() if k not in ['line_number_tag', 'bounding_box']}
+                    'details': {k: v for k, v in line.items() if k not in ['line_number_tag', 'bounding_box']},
+                    'display_label': line_tag
                 }
                 
                 G.add_node(line_tag)
@@ -291,11 +306,18 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
             source = line.get('source_tag')
             dest = line.get('destination_tag')
             line_tag = line.get('line_number_tag')
+            line_type = line.get('line_type', 'process')
             
-            if source and source in G.nodes() and line_tag and line_tag in G.nodes():
-                G.add_edge(source, line_tag, label=line_tag)
-            if dest and dest in G.nodes() and line_tag and line_tag in G.nodes():
-                G.add_edge(line_tag, dest, label=line_tag)
+            if line_tag and line_tag in G.nodes():
+                # Connect through line node
+                if source and source in G.nodes():
+                    G.add_edge(source, line_tag, label=f"{line_tag} ({line_type})")
+                if dest and dest in G.nodes():
+                    G.add_edge(line_tag, dest, label=f"{line_tag} ({line_type})")
+            else:
+                # Direct connection
+                if source and dest and source in G.nodes() and dest in G.nodes():
+                    G.add_edge(source, dest, label=f"Process Line ({line_type})")
     
     # Add control relationships
     if "control_relationships" in data and data["control_relationships"]:
@@ -327,8 +349,9 @@ def export_graph_as_pdf(data, output_path="pid_graph_export.pdf"):
                           linewidth=1,
                           alpha=0.8)
                 
-                # Add node label
-                ax.annotate(node, (pos[0], pos[1]), 
+                # Add node label using display_label
+                display_label = attrs.get('display_label', node)
+                ax.annotate(display_label, (pos[0], pos[1]), 
                            xytext=(5, 5), textcoords='offset points',
                            fontsize=8, ha='left', va='bottom')
         
