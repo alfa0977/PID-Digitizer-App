@@ -8,10 +8,101 @@ from analyzer import analyze_pid
 from schema import PID_SCHEMA_V2 as PID_SCHEMA
 from visualizer import draw_bounding_boxes
 from intelligence_builder import build_knowledge_graph_from_tables
-from postprocessing import postprocess_pid_data 
+from postprocessing import postprocess_pid_data
+from exporter import save_to_xml 
+import xml.etree.ElementTree as ET
+from xml.dom import minidom
 
+def create_xml_string(data):
+    """
+    Creates a formatted XML string from the data for download.
+    """
+    root = ET.Element("PIDModel")
+    root.set("standard", "ISA-5.1") 
+    
+    # Handle metadata
+    metadata = data.get("metadata", {})
+    if metadata:
+        meta_element = ET.SubElement(root, "Metadata")
+        display_object = metadata[0] if isinstance(metadata, list) and metadata else metadata if isinstance(metadata, dict) else None
+        if display_object:
+            for key, value in display_object.items():
+                tag_name = key.replace("_", " ").title().replace(" ", "")
+                child = ET.SubElement(meta_element, tag_name)
+                child.text = str(value)
+    
+    # Handle other categories
+    for category_name, items in data.items():
+        if category_name == "metadata" or not isinstance(items, list):
+            continue
+        
+        category_element = ET.SubElement(root, f"{category_name.capitalize()}List")
+        
+        for item in items:
+            item_element = ET.SubElement(category_element, category_name.capitalize())
+            
+            for key, value in item.items():
+                if key == "bounding_box" and isinstance(value, list):
+                    bbox_el = ET.SubElement(item_element, "BoundingBox")
+                    bbox_el.set("x1", str(value[0]))
+                    bbox_el.set("y1", str(value[1]))
+                    bbox_el.set("x2", str(value[2]))
+                    bbox_el.set("y2", str(value[3]))
+                else:
+                    tag_name = key.replace("_", " ").title().replace(" ", "")
+                    child = ET.SubElement(item_element, tag_name)
+                    child.text = str(value)
+    
+    xml_str = ET.tostring(root, 'utf-8')
+    parsed_str = minidom.parseString(xml_str)
+    pretty_xml_str = parsed_str.toprettyxml(indent="  ")
+    
+    return pretty_xml_str
+
+def create_complete_csv(data):
+    """
+    Creates a comprehensive CSV string with all data categories combined.
+    """
+    all_rows = []
+    
+    # Add metadata as first row
+    if "metadata" in data and data["metadata"]:
+        metadata_content = data["metadata"]
+        display_object = metadata_content[0] if isinstance(metadata_content, list) and metadata_content else metadata_content if isinstance(metadata_content, dict) else None
+        if display_object:
+            row = {"Category": "Metadata", "Type": "Metadata"}
+            row.update(display_object)
+            all_rows.append(row)
+    
+    # Add all other categories
+    category_mapping = {
+        "equipment": "Equipment",
+        "instrumentation": "Instrumentation",
+        "lines": "Piping Lines",
+        "valves": "Valves",
+        "junctions": "Junctions",
+        "control_relationships": "Control Relationships",
+        "annotations": "Annotations",
+        "safety_devices": "Safety Devices",
+        "unrecognized_symbols": "Unrecognized Symbols"
+    }
+    
+    for category_key, category_label in category_mapping.items():
+        if category_key in data and data[category_key]:
+            for item in data[category_key]:
+                row = {"Category": category_label}
+                row.update(item)
+                all_rows.append(row)
+    
+    if all_rows:
+        df = pd.DataFrame(all_rows)
+        return df.to_csv(index=False)
+    else:
+        return "Category,Type\nNo data available"
 
 st.set_page_config(page_title="P&ID >>> Digital Intelligence", layout="wide")
+
+# Force reload - XML download functionality added
 
 if "extracted_data" not in st.session_state:
     st.session_state.extracted_data = None
@@ -102,6 +193,26 @@ if st.session_state.extracted_data:
   
     st.write("---")
     st.header("Analysis Results")
+    
+    # Download All Data section
+    st.subheader("📥 Download Complete Dataset")
+    download_col1, download_col2, download_col3 = st.columns(3)
+    with download_col1:
+        complete_json = json.dumps(data, indent=4).encode("utf-8")
+        st.download_button("📄 Download Complete Dataset as JSON", complete_json, f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_complete_dataset.json", "application/json", key="complete_json", use_container_width=True)
+    with download_col2:
+        # Create a comprehensive CSV with all data
+        all_data_csv = create_complete_csv(data)
+        st.download_button("📊 Download Complete Dataset as CSV", all_data_csv.encode("utf-8"), f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_complete_dataset.csv", "text/csv", key="complete_csv", use_container_width=True)
+    with download_col3:
+        try:
+            complete_xml = create_xml_string(data)
+            st.download_button("📋 Download Complete Dataset as XML", complete_xml.encode("utf-8"), f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_complete_dataset.xml", "application/xml", key="complete_xml", use_container_width=True)
+        except Exception as e:
+            st.error(f"Complete dataset XML generation failed: {e}")
+            st.download_button("📋 Download Complete Dataset as XML (Error)", "XML generation failed".encode("utf-8"), f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_complete_dataset.xml", "application/xml", key="complete_xml", use_container_width=True, disabled=True)
+    
+    st.write("---")
     tab1, tab2 = st.tabs(["---- Detailed Data Tables", "---- Interactive Knowledge Graph"])
 
    
@@ -114,8 +225,23 @@ if st.session_state.extracted_data:
             display_object = metadata_content[0] if isinstance(metadata_content, list) and metadata_content else metadata_content if isinstance(metadata_content, dict) else None
             if display_object:
                 st.json(display_object)
-                json_string_meta = json.dumps(display_object, indent=4).encode("utf-8")
-                st.download_button( "Download Metadata as JSON", json_string_meta, f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_metadata.json", "application/json", key="json_meta")
+                
+                # Download buttons for metadata
+                meta_col1, meta_col2, meta_col3 = st.columns(3)
+                with meta_col1:
+                    json_string_meta = json.dumps(display_object, indent=4).encode("utf-8")
+                    st.download_button("Download Metadata as JSON", json_string_meta, f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_metadata.json", "application/json", key="json_meta", use_container_width=True)
+                with meta_col2:
+                    csv_meta = pd.DataFrame([display_object]).to_csv(index=False).encode("utf-8")
+                    st.download_button("Download Metadata as CSV", csv_meta, f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_metadata.csv", "text/csv", key="csv_meta", use_container_width=True)
+                with meta_col3:
+                    try:
+                        xml_meta_data = {"metadata": [display_object]}
+                        xml_string_meta = create_xml_string(xml_meta_data)
+                        st.download_button("Download Metadata as XML", xml_string_meta.encode("utf-8"), f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_metadata.xml", "application/xml", key="xml_meta", use_container_width=True)
+                    except Exception as e:
+                        st.error(f"Metadata XML generation failed: {e}")
+                        st.download_button("Download Metadata as XML (Error)", "XML generation failed".encode("utf-8"), f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_metadata.xml", "application/xml", key="xml_meta", use_container_width=True, disabled=True)
             st.write("---")
 
         # tables
@@ -137,13 +263,22 @@ if st.session_state.extracted_data:
                     df = pd.DataFrame(data[key])
                     st.dataframe(df, use_container_width=True)
                      
-                    btn_col1, btn_col2 = st.columns(2)
+                    btn_col1, btn_col2, btn_col3 = st.columns(3)
                     with btn_col1:
                         csv = df.to_csv(index=False).encode("utf-8")
                         st.download_button(f"Download {label} as CSV", csv, f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_{key}.csv", "text/csv", key=f"csv_{key}", use_container_width=True)
                     with btn_col2:
                         json_string = json.dumps(data[key], indent=4).encode("utf-8")
                         st.download_button(f"Download {label} as JSON", json_string, f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_{key}.json", "application/json", key=f"json_{key}", use_container_width=True)
+                    with btn_col3:
+                        # Create XML for this specific category
+                        try:
+                            xml_data = {key: data[key]}
+                            xml_string = create_xml_string(xml_data)
+                            st.download_button(f"Download {label} as XML", xml_string.encode("utf-8"), f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_{key}.xml", "application/xml", key=f"xml_{key}", use_container_width=True)
+                        except Exception as e:
+                            st.error(f"XML generation failed: {e}")
+                            st.download_button(f"Download {label} as XML (Error)", "XML generation failed".encode("utf-8"), f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_{key}.xml", "application/xml", key=f"xml_{key}", use_container_width=True, disabled=True)
                     st.write("---")
 
 

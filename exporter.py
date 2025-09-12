@@ -1,6 +1,8 @@
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 import os
+import pandas as pd
+import json
 
 def save_to_xml(data, xml_file_path):
     """
@@ -60,4 +62,56 @@ def save_to_xml(data, xml_file_path):
         f.write(pretty_xml_str)
     
     print("---/// Data successfully exported to XML.")
+
+def save_to_csv(data, csv_output_dir, base_filename):
+    """
+    Converts the AI's category-based JSON into CSV files for each category.
+    Creates separate CSV files for each data category (equipment, instrumentation, etc.).
+    """
+    print(f"📊 Exporting data to CSV files in {csv_output_dir}...")
+    
+    # Ensure output directory exists
+    os.makedirs(csv_output_dir, exist_ok=True)
+    
+    # Define category mapping for better file names
+    category_mapping = {
+        "equipment": "Equipment",
+        "instrumentation": "Instrumentation", 
+        "lines": "Piping_Lines",
+        "valves": "Valves",
+        "junctions": "Junctions",
+        "control_relationships": "Control_Relationships",
+        "annotations": "Annotations",
+        "safety_devices": "Safety_Devices",
+        "unrecognized_symbols": "Unrecognized_Symbols"
+    }
+    
+    # Export metadata separately
+    if "metadata" in data and data["metadata"]:
+        metadata_content = data["metadata"]
+        display_object = metadata_content[0] if isinstance(metadata_content, list) and metadata_content else metadata_content if isinstance(metadata_content, dict) else None
+        if display_object:
+            metadata_df = pd.DataFrame([display_object])
+            metadata_csv_path = os.path.join(csv_output_dir, f"{base_filename}_metadata.csv")
+            metadata_df.to_csv(metadata_csv_path, index=False)
+            print(f"✅ Metadata exported to {metadata_csv_path}")
+    
+    # Export each category as separate CSV
+    for category_key, category_label in category_mapping.items():
+        if category_key in data and data[category_key]:
+            try:
+                # Convert to DataFrame
+                df = pd.DataFrame(data[category_key])
+                
+                # Create CSV file path
+                csv_path = os.path.join(csv_output_dir, f"{base_filename}_{category_key}.csv")
+                
+                # Save to CSV
+                df.to_csv(csv_path, index=False)
+                print(f"✅ {category_label} exported to {csv_path}")
+                
+            except Exception as e:
+                print(f"❌ Error exporting {category_label}: {e}")
+    
+    print("---/// CSV export completed.")
 
