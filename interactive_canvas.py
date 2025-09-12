@@ -76,6 +76,7 @@ class InteractiveCanvas:
         st.sidebar.subheader("Tools")
         tool_options = {
             "select": "🖱️ Select/Move",
+            "pan": "✋ Pan",
             "line": "📏 Draw Line", 
             "delete": "🗑️ Delete"
         }
@@ -83,6 +84,11 @@ class InteractiveCanvas:
         selected_tool = st.sidebar.radio("Active Tool", list(tool_options.keys()), 
                                        format_func=lambda x: tool_options[x])
         st.session_state.selected_tool = selected_tool
+        
+        st.sidebar.write("---")
+        
+        # Navigation instructions
+        st.sidebar.info("**Navigation:**\n- Scroll wheel: Zoom\n- Ctrl+drag: Pan\n- Pan tool: Click and drag")
         
         st.sidebar.write("---")
         
@@ -314,6 +320,7 @@ class InteractiveCanvas:
         <body>
             <div class="toolbar">
                 <button class="tool-btn active" id="selectTool">🖱️ Select</button>
+                <button class="tool-btn" id="panTool">✋ Pan</button>
                 <button class="tool-btn" id="lineTool">📏 Draw Line</button>
                 <button class="tool-btn" id="deleteTool">🗑️ Delete</button>
                 <span style="margin-left: 20px;">
@@ -499,6 +506,13 @@ class InteractiveCanvas:
                     updateToolButtons();
                 }});
                 
+                document.getElementById('panTool').addEventListener('click', () => {{
+                    currentTool = 'pan';
+                    canvas.isDrawingMode = false;
+                    canvas.selection = false;
+                    updateToolButtons();
+                }});
+                
                 document.getElementById('lineTool').addEventListener('click', () => {{
                     currentTool = 'line';
                     canvas.isDrawingMode = false;
@@ -548,6 +562,7 @@ class InteractiveCanvas:
                         canvas.requestRenderAll();
                         canvas.lastPosX = e.e.clientX;
                         canvas.lastPosY = e.e.clientY;
+                        e.e.preventDefault();
                     }}
                 }});
                 
@@ -558,32 +573,36 @@ class InteractiveCanvas:
                 
                 // Canvas event handlers
                 canvas.on('mouse:down', (e) => {{
-                    // Handle panning first
-                    if (e.e.ctrlKey || e.e.button === 1) {{ // Ctrl+drag or middle mouse
+                    // Handle panning - check for pan tool, Ctrl+drag, or middle mouse
+                    if (currentTool === 'pan' || e.e.ctrlKey || e.e.button === 1) {{
                         canvas.isDragging = true;
                         canvas.selection = false;
                         canvas.lastPosX = e.e.clientX;
                         canvas.lastPosY = e.e.clientY;
+                        e.e.preventDefault();
                         return;
                     }}
                     
-                    if (currentTool === 'line') {{
-                        // Check if clicking on an existing line to edit it
-                        const activeObject = canvas.getActiveObject();
-                        if (activeObject && activeObject.type === 'connection') {{
-                            // Remove the existing line
-                            canvas.remove(activeObject);
-                            canvas.renderAll();
-                        }}
-                        
-                        isDrawingLine = true;
-                        const pointer = canvas.getPointer(e.e);
-                        lineStart = {{x: pointer.x, y: pointer.y}};
-                    }} else if (currentTool === 'delete') {{
-                        const activeObject = canvas.getActiveObject();
-                        if (activeObject) {{
-                            canvas.remove(activeObject);
-                            canvas.renderAll();
+                    // Only handle tool-specific actions if not panning
+                    if (!canvas.isDragging) {{
+                        if (currentTool === 'line') {{
+                            // Check if clicking on an existing line to edit it
+                            const activeObject = canvas.getActiveObject();
+                            if (activeObject && activeObject.type === 'connection') {{
+                                // Remove the existing line
+                                canvas.remove(activeObject);
+                                canvas.renderAll();
+                            }}
+                            
+                            isDrawingLine = true;
+                            const pointer = canvas.getPointer(e.e);
+                            lineStart = {{x: pointer.x, y: pointer.y}};
+                        }} else if (currentTool === 'delete') {{
+                            const activeObject = canvas.getActiveObject();
+                            if (activeObject) {{
+                                canvas.remove(activeObject);
+                                canvas.renderAll();
+                            }}
                         }}
                     }}
                 }});
