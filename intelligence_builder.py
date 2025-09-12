@@ -78,7 +78,7 @@ def build_knowledge_graph_from_tables(data):
                 # Create detailed title
                     title = f"<b>Tag:</b> {tag}<br><b>Category:</b> {category_name}<br>"
                     for key, value in item.items():
-                    if key not in ['tag', 'bounding_box', 'label', 'junction_id']:
+                        if key not in ['tag', 'bounding_box', 'label', 'junction_id']:
                             title += f"<b>{key.replace('_', ' ').capitalize()}:</b> {value}<br>"
                 
                 # Create better label - prefer description/type over tag
