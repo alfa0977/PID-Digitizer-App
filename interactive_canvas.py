@@ -179,21 +179,30 @@ class InteractiveCanvas:
     def _save_canvas_design(self):
         """Save current canvas design to session state."""
         design_data = {
-            "components": st.session_state.canvas_components,
-            "connections": st.session_state.canvas_connections
+            "components": st.session_state.canvas_components.copy(),
+            "connections": st.session_state.canvas_connections.copy(),
+            "timestamp": str(uuid.uuid4())
         }
         st.session_state.saved_design = design_data
+        st.session_state.design_saved = True
         st.sidebar.success("Design saved!")
     
     def _load_canvas_design(self):
         """Load saved canvas design."""
         if "saved_design" in st.session_state:
-            st.session_state.canvas_components = st.session_state.saved_design["components"]
-            st.session_state.canvas_connections = st.session_state.saved_design["connections"]
+            st.session_state.canvas_components = st.session_state.saved_design["components"].copy()
+            st.session_state.canvas_connections = st.session_state.saved_design["connections"].copy()
             st.sidebar.success("Design loaded!")
             st.rerun()
         else:
             st.sidebar.error("No saved design found!")
+    
+    def auto_load_saved_design(self):
+        """Automatically load saved design if it exists."""
+        if "saved_design" in st.session_state and "design_saved" in st.session_state:
+            if not st.session_state.canvas_components and st.session_state.saved_design["components"]:
+                st.session_state.canvas_components = st.session_state.saved_design["components"].copy()
+                st.session_state.canvas_connections = st.session_state.saved_design["connections"].copy()
     
     def render_canvas(self, ai_data: Dict[str, Any]):
         """Render the interactive canvas with AI data and user components."""
@@ -528,13 +537,38 @@ class InteractiveCanvas:
                         
                         if (distance > 10) {{ // Minimum line length
                             const line = new fabric.Line([lineStart.x, lineStart.y, pointer.x, pointer.y], {{
-                                stroke: '#666',
-                                strokeWidth: 2,
+                                stroke: '#333',
+                                strokeWidth: 4,
                                 selectable: true,
                                 type: 'connection',
                                 id: 'line_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9)
                             }});
+                            
+                            // Add arrow head
+                            const angle = Math.atan2(pointer.y - lineStart.y, pointer.x - lineStart.x);
+                            const arrowLength = 15;
+                            const arrowAngle = Math.PI / 6; // 30 degrees
+                            
+                            const arrowX1 = pointer.x - arrowLength * Math.cos(angle - arrowAngle);
+                            const arrowY1 = pointer.y - arrowLength * Math.sin(angle - arrowAngle);
+                            const arrowX2 = pointer.x - arrowLength * Math.cos(angle + arrowAngle);
+                            const arrowY2 = pointer.y - arrowLength * Math.sin(angle + arrowAngle);
+                            
+                            const arrow1 = new fabric.Line([pointer.x, pointer.y, arrowX1, arrowY1], {{
+                                stroke: '#333',
+                                strokeWidth: 3,
+                                selectable: false
+                            }});
+                            
+                            const arrow2 = new fabric.Line([pointer.x, pointer.y, arrowX2, arrowY2], {{
+                                stroke: '#333',
+                                strokeWidth: 3,
+                                selectable: false
+                            }});
+                            
                             canvas.add(line);
+                            canvas.add(arrow1);
+                            canvas.add(arrow2);
                         }}
                         
                         isDrawingLine = false;

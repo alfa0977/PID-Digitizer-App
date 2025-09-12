@@ -157,15 +157,20 @@ def build_knowledge_graph_from_tables(data, canvas_data=None):
                     y=waypoint1_y,
                     size=0,  # Invisible
                     color="transparent",
-                    borderWidth=0)
+                    borderWidth=0,
+                    label="")  # No label
         
-        # Add edges: source -> waypoint -> destination (no labels)
+        # Add edges: source -> waypoint -> destination (no labels, with arrows)
         net.add_edge(source_id, waypoint_id, 
                     color=color,
-                    width=width)
+                    width=width,
+                    label="",
+                    arrows="to")
         net.add_edge(waypoint_id, dest_id,
                     color=color,
-                    width=width)
+                    width=width,
+                    label="",
+                    arrows="to")
     
     # Connect equipment directly through lines
     if "lines" in data and data["lines"]:
@@ -179,10 +184,10 @@ def build_knowledge_graph_from_tables(data, canvas_data=None):
                 # Choose color based on line type
                 if line_type in ['instrument_signal', 'electrical_signal', 'pneumatic']:
                     edge_color = "#e74c3c"  # Red for signal lines
-                    edge_width = 2
+                    edge_width = 4
                 else:
-                    edge_color = "#666666"  # Gray for process lines
-                    edge_width = 3
+                    edge_color = "#333333"  # Dark gray for process lines
+                    edge_width = 5
                 
                 create_orthogonal_edge(source, dest, "", edge_color, edge_width)
     
@@ -219,7 +224,7 @@ def build_knowledge_graph_from_tables(data, canvas_data=None):
                         )
                         
                         if not connection_exists:
-                            create_orthogonal_edge(source, dest, "", "#95a5a6", 1)  # Light gray for proximity connections
+                            create_orthogonal_edge(source, dest, "", "#95a5a6", 3)  # Light gray for proximity connections
     
     # Create proximity-based connections
     create_proximity_connections()
@@ -234,8 +239,8 @@ def build_knowledge_graph_from_tables(data, canvas_data=None):
             if source and dest and source in all_nodes and dest in all_nodes:
                 edge_color = "#e74c3c" if rel_type == "controls" else "#f39c12"
                 create_orthogonal_edge(source, dest,
-                                     f"{rel_type.title()}: {source} → {dest}",
-                                     edge_color, 3)
+                                     "",  # No label for cleaner appearance
+                                     edge_color, 4)
 
     # Generate HTML with enhanced styling
     output_dir = "temp_uploads"

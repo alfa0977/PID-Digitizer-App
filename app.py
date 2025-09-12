@@ -289,6 +289,7 @@ if st.session_state.extracted_data:
         # Initialize interactive canvas
         canvas = InteractiveCanvas()
         canvas.initialize_session_state()
+        canvas.auto_load_saved_design()
         
         # Create layout with sidebar and main canvas
         col1, col2 = st.columns([1, 4])
@@ -302,7 +303,8 @@ if st.session_state.extracted_data:
                 "Canvas Mode",
                 ["design", "view"],
                 format_func=lambda x: "🎨 Design Mode" if x == "design" else "👁️ View Mode",
-                horizontal=True
+                horizontal=True,
+                key="canvas_mode_radio"
             )
             st.session_state.canvas_mode = canvas_mode
             
