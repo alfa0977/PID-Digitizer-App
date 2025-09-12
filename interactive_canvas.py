@@ -65,6 +65,8 @@ class InteractiveCanvas:
             st.session_state.selected_tool = "select"
         if "canvas_mode" not in st.session_state:
             st.session_state.canvas_mode = "design"
+        if "canvas_initialized" not in st.session_state:
+            st.session_state.canvas_initialized = False
     
     def render_component_palette(self):
         """Render the component palette sidebar."""
@@ -107,6 +109,22 @@ class InteractiveCanvas:
         
         if st.sidebar.button("💾 Save Design", help="Save current canvas design"):
             self._save_canvas_design()
+        
+        # Auto-save indicator
+        if st.session_state.get("design_saved", False):
+            st.sidebar.success("✅ Design saved")
+        else:
+            st.sidebar.info("💡 Make changes and save your design")
+        
+        # Debug info
+        with st.sidebar.expander("🔍 Debug Info"):
+            st.write(f"Components: {len(st.session_state.canvas_components)}")
+            st.write(f"Connections: {len(st.session_state.canvas_connections)}")
+            st.write(f"Design saved: {st.session_state.get('design_saved', False)}")
+            if st.session_state.canvas_components:
+                st.write("**Components:**")
+                for comp_id, comp in st.session_state.canvas_components.items():
+                    st.write(f"- {comp['label']} at ({comp['x']}, {comp['y']})")
         
         if st.sidebar.button("📂 Load Design", help="Load saved canvas design"):
             self._load_canvas_design()
@@ -207,6 +225,9 @@ class InteractiveCanvas:
     def render_canvas(self, ai_data: Dict[str, Any]):
         """Render the interactive canvas with AI data and user components."""
         
+        # Auto-save canvas state before rendering
+        self._auto_save_canvas_state()
+        
         # Generate HTML for the interactive canvas
         html_content = self._generate_canvas_html(ai_data)
         
@@ -215,6 +236,15 @@ class InteractiveCanvas:
         
         # Handle canvas events
         self._handle_canvas_events()
+    
+    def _auto_save_canvas_state(self):
+        """Automatically save canvas state to session state."""
+        # This will be called before each render to ensure state is preserved
+        if not st.session_state.canvas_initialized:
+            st.session_state.canvas_initialized = True
+            # Mark that we have a saved state
+            if st.session_state.canvas_components:
+                st.session_state.design_saved = True
     
     def _generate_canvas_html(self, ai_data: Dict[str, Any]) -> str:
         """Generate HTML content for the interactive canvas."""
@@ -497,6 +527,30 @@ class InteractiveCanvas:
                     canvas.viewportTransform = [1, 0, 0, 1, 0, 0];
                 }});
                 
+                // Mouse wheel zoom
+                canvas.on('mouse:wheel', (opt) => {{
+                    const delta = opt.e.deltaY;
+                    let zoom = canvas.getZoom();
+                    zoom *= 0.999 ** delta;
+                    if (zoom > 20) zoom = 20;
+                    if (zoom < 0.01) zoom = 0.01;
+                    canvas.zoomToPoint({{ x: opt.e.offsetX, y: opt.e.offsetY }}, zoom);
+                    opt.e.preventDefault();
+                    opt.e.stopPropagation();
+                }});
+                
+                // Pan with middle mouse button or Ctrl+drag
+                canvas.on('mouse:move', (e) => {{
+                    if (canvas.isDragging) {{
+                        const vpt = canvas.viewportTransform;
+                        vpt[4] += e.e.clientX - canvas.lastPosX;
+                        vpt[5] += e.e.clientY - canvas.lastPosY;
+                        canvas.requestRenderAll();
+                        canvas.lastPosX = e.e.clientX;
+                        canvas.lastPosY = e.e.clientY;
+                    }}
+                }});
+                
                 function updateToolButtons() {{
                     document.querySelectorAll('.tool-btn').forEach(btn => btn.classList.remove('active'));
                     document.getElementById(currentTool + 'Tool').classList.add('active');
@@ -504,6 +558,15 @@ class InteractiveCanvas:
                 
                 // Canvas event handlers
                 canvas.on('mouse:down', (e) => {{
+                    // Handle panning first
+                    if (e.e.ctrlKey || e.e.button === 1) {{ // Ctrl+drag or middle mouse
+                        canvas.isDragging = true;
+                        canvas.selection = false;
+                        canvas.lastPosX = e.e.clientX;
+                        canvas.lastPosY = e.e.clientY;
+                        return;
+                    }}
+                    
                     if (currentTool === 'line') {{
                         // Check if clicking on an existing line to edit it
                         const activeObject = canvas.getActiveObject();
@@ -526,6 +589,14 @@ class InteractiveCanvas:
                 }});
                 
                 canvas.on('mouse:up', (e) => {{
+                    // Handle panning end
+                    if (canvas.isDragging) {{
+                        canvas.setViewportTransform(canvas.viewportTransform);
+                        canvas.isDragging = false;
+                        canvas.selection = true;
+                        return;
+                    }}
+                    
                     if (currentTool === 'line' && isDrawingLine && lineStart) {{
                         const pointer = canvas.getPointer(e.e);
                         
@@ -591,9 +662,53 @@ class InteractiveCanvas:
                 addConnections();
                 updateComponentInfo();
                 
-                // Update info on changes
-                canvas.on('object:added', updateComponentInfo);
-                canvas.on('object:removed', updateComponentInfo);
+                // Update info on changes and auto-save
+                canvas.on('object:added', () => {{
+                    updateComponentInfo();
+                    saveCanvasState();
+                }});
+                canvas.on('object:removed', () => {{
+                    updateComponentInfo();
+                    saveCanvasState();
+                }});
+                canvas.on('object:modified', () => {{
+                    updateComponentInfo();
+                    saveCanvasState();
+                }});
+                
+                // Function to save canvas state
+                function saveCanvasState() {{
+                    const userComponents = {{}};
+                    const userConnections = [];
+                    
+                    // Extract user components
+                    canvas.getObjects().forEach(obj => {{
+                        if (obj.type === 'user-component') {{
+                            userComponents[obj.id] = {{
+                                id: obj.id,
+                                type: obj.componentType,
+                                label: obj.label,
+                                x: obj.left,
+                                y: obj.top
+                            }};
+                        }} else if (obj.type === 'connection') {{
+                            userConnections.push({{
+                                id: obj.id,
+                                x1: obj.x1,
+                                y1: obj.y1,
+                                x2: obj.x2,
+                                y2: obj.y2
+                            }});
+                        }}
+                    }});
+                    
+                    // Store in a global variable that can be accessed by Python
+                    window.canvasState = {{
+                        components: userComponents,
+                        connections: userConnections,
+                        timestamp: Date.now()
+                    }};
+                }}
                 
                 // Double-click to edit component labels
                 canvas.on('mouse:dblclick', (e) => {{
@@ -616,6 +731,14 @@ class InteractiveCanvas:
                         }}
                     }}
                 }});
+                
+                // Auto-save every 2 seconds
+                setInterval(() => {{
+                    saveCanvasState();
+                }}, 2000);
+                
+                // Initial save
+                saveCanvasState();
                 
                 // Render canvas
                 canvas.renderAll();

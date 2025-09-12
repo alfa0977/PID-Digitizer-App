@@ -289,7 +289,13 @@ if st.session_state.extracted_data:
         # Initialize interactive canvas
         canvas = InteractiveCanvas()
         canvas.initialize_session_state()
+        
+        # Always try to load saved design
         canvas.auto_load_saved_design()
+        
+        # Force save current state if we have components
+        if st.session_state.canvas_components:
+            canvas._save_canvas_design()
         
         # Create layout with sidebar and main canvas
         col1, col2 = st.columns([1, 4])
