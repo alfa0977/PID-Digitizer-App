@@ -10,7 +10,8 @@ from visualizer import draw_bounding_boxes
 from intelligence_builder import build_knowledge_graph_from_tables, export_graph_as_pdf
 from interactive_canvas import InteractiveCanvas
 from postprocessing import postprocess_pid_data
-from exporter import save_to_xml 
+from exporter import save_to_xml, save_to_csv
+from database import setup_database, save_to_db, get_analysis_history, get_components_by_image
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 
@@ -145,7 +146,36 @@ if uploaded_file is not None:
                       
                         validate(instance=data, schema=PID_SCHEMA)
                         st.session_state.extracted_data = data
-                        st.success("-----------------------//////// Analysis Complete, Standardized & Schema Validated!")
+                        
+                        # Save to database and files
+                        try:
+                            # Setup database if not exists
+                            setup_database()
+                            
+                            # Save to database
+                            save_to_db(data, uploaded_file.name)
+                            
+                            # Save to JSON file
+                            json_output_dir = "data/output_json"
+                            os.makedirs(json_output_dir, exist_ok=True)
+                            base_filename = os.path.splitext(uploaded_file.name)[0]
+                            json_path = os.path.join(json_output_dir, f"{base_filename}.json")
+                            with open(json_path, "w") as f:
+                                json.dump(data, f, indent=2)
+                            
+                            # Save to temp_outputs for immediate access
+                            temp_output_dir = "temp_outputs"
+                            os.makedirs(temp_output_dir, exist_ok=True)
+                            temp_json_path = os.path.join(temp_output_dir, f"{base_filename}.json")
+                            with open(temp_json_path, "w") as f:
+                                json.dump(data, f, indent=2)
+                            
+                            st.success("✅ Analysis Complete, Standardized & Schema Validated!")
+                            st.info(f"💾 Data saved to database and files: {json_path}")
+                            
+                        except Exception as storage_error:
+                            st.warning(f"⚠️ Analysis completed but storage failed: {storage_error}")
+                            st.success("✅ Analysis Complete, Standardized & Schema Validated!")
                     else:
                         st.error("****** Analysis failed. AI returned no data.")
 
@@ -214,7 +244,7 @@ if st.session_state.extracted_data:
             st.download_button("📋 Download Complete Dataset as XML (Error)", "XML generation failed".encode("utf-8"), f"{os.path.splitext(st.session_state.uploaded_file_name)[0]}_complete_dataset.xml", "application/xml", key="complete_xml", use_container_width=True, disabled=True)
     
     st.write("---")
-    tab1, tab2 = st.tabs(["---- Detailed Data Tables", "---- Interactive Knowledge Graph"])
+    tab1, tab2, tab3 = st.tabs(["📊 Detailed Data Tables", "🌐 Interactive Knowledge Graph", "💾 Data Management"])
 
    
     with tab1:
@@ -374,6 +404,158 @@ if st.session_state.extracted_data:
                     st.error("Failed to generate PDF export")
             except Exception as e:
                 st.error(f"PDF export failed: {str(e)}")
+
+    # Data Management Tab
+    with tab3:
+        st.header("💾 Data Management & Storage")
+        st.info("Manage your analysis history, view stored data, and export in various formats.")
+        
+        # Database Management Section
+        st.subheader("🗄️ Database Management")
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            if st.button("📊 View Analysis History", use_container_width=True):
+                try:
+                    history = get_analysis_history()
+                    if history:
+                        st.subheader("Analysis History")
+                        history_df = pd.DataFrame(history, columns=[
+                            "Source Image", "Analysis Date", "Total Components", "Status", "Notes"
+                        ])
+                        st.dataframe(history_df, use_container_width=True)
+                    else:
+                        st.info("No analysis history found in database.")
+                except Exception as e:
+                    st.error(f"Failed to retrieve analysis history: {e}")
+        
+        with col2:
+            if st.button("🔍 View Current Analysis Data", use_container_width=True):
+                try:
+                    if st.session_state.uploaded_file_name:
+                        components = get_components_by_image(st.session_state.uploaded_file_name)
+                        
+                        st.subheader(f"Components for: {st.session_state.uploaded_file_name}")
+                        
+                        for category, items in components.items():
+                            if items:
+                                st.write(f"**{category.title()}**: {len(items)} items")
+                                if len(items) > 0:
+                                    # Convert to DataFrame for display
+                                    df = pd.DataFrame(items)
+                                    st.dataframe(df.head(5), use_container_width=True)
+                                    if len(items) > 5:
+                                        st.write(f"... and {len(items) - 5} more items")
+                    else:
+                        st.info("No current analysis data available.")
+                except Exception as e:
+                    st.error(f"Failed to retrieve component data: {e}")
+        
+        st.write("---")
+        
+        # File Management Section
+        st.subheader("📁 File Management")
+        
+        col1, col2, col3 = st.columns(3)
+        
+        with col1:
+            st.write("**JSON Files**")
+            json_files = []
+            if os.path.exists("data/output_json"):
+                json_files = [f for f in os.listdir("data/output_json") if f.endswith('.json')]
+            
+            if json_files:
+                selected_json = st.selectbox("Select JSON file:", json_files)
+                if selected_json:
+                    json_path = os.path.join("data/output_json", selected_json)
+                    with open(json_path, 'r') as f:
+                        json_data = json.load(f)
+                    
+                    st.download_button(
+                        "📥 Download JSON",
+                        json.dumps(json_data, indent=2),
+                        selected_json,
+                        "application/json",
+                        use_container_width=True
+                    )
+            else:
+                st.info("No JSON files found")
+        
+        with col2:
+            st.write("**Temporary Files**")
+            temp_files = []
+            if os.path.exists("temp_outputs"):
+                temp_files = [f for f in os.listdir("temp_outputs") if f.endswith('.json')]
+            
+            if temp_files:
+                selected_temp = st.selectbox("Select temp file:", temp_files)
+                if selected_temp:
+                    temp_path = os.path.join("temp_outputs", selected_temp)
+                    with open(temp_path, 'r') as f:
+                        temp_data = json.load(f)
+                    
+                    st.download_button(
+                        "📥 Download Temp File",
+                        json.dumps(temp_data, indent=2),
+                        selected_temp,
+                        "application/json",
+                        use_container_width=True
+                    )
+            else:
+                st.info("No temporary files found")
+        
+        with col3:
+            st.write("**Database Status**")
+            db_path = "data/pid_database.db"
+            if os.path.exists(db_path):
+                db_size = os.path.getsize(db_path)
+                st.success(f"✅ Database exists ({db_size:,} bytes)")
+                
+                if st.button("🗑️ Clear Database", use_container_width=True):
+                    try:
+                        os.remove(db_path)
+                        st.success("Database cleared successfully!")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Failed to clear database: {e}")
+            else:
+                st.info("No database found")
+        
+        st.write("---")
+        
+        # Export Options Section
+        st.subheader("📤 Advanced Export Options")
+        
+        if st.session_state.extracted_data:
+            export_col1, export_col2 = st.columns(2)
+            
+            with export_col1:
+                if st.button("💾 Export to CSV Files", use_container_width=True):
+                    try:
+                        base_filename = os.path.splitext(st.session_state.uploaded_file_name)[0]
+                        csv_output_dir = "data/output_csv"
+                        os.makedirs(csv_output_dir, exist_ok=True)
+                        
+                        save_to_csv(st.session_state.extracted_data, csv_output_dir, base_filename)
+                        st.success(f"✅ CSV files exported to {csv_output_dir}")
+                    except Exception as e:
+                        st.error(f"CSV export failed: {e}")
+            
+            with export_col2:
+                if st.button("📦 Export to XML File", use_container_width=True):
+                    try:
+                        base_filename = os.path.splitext(st.session_state.uploaded_file_name)[0]
+                        xml_output_dir = "data/output_xml"
+                        os.makedirs(xml_output_dir, exist_ok=True)
+                        xml_path = os.path.join(xml_output_dir, f"{base_filename}.xml")
+                        
+                        save_to_xml(st.session_state.extracted_data, xml_path)
+                        st.success(f"✅ XML file exported to {xml_path}")
+                    except Exception as e:
+                        st.error(f"XML export failed: {e}")
+        else:
+            st.info("No analysis data available for export")
 
 
 #1st testing
