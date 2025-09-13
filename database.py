@@ -1,6 +1,7 @@
 import sqlite3
 import os
 import json
+import pandas as pd
 from datetime import datetime
 
 DB_FILE = os.path.join("data", "pid_database.db")
@@ -363,3 +364,102 @@ def update_component_status(table_name, component_id, status):
     conn.close()
     
     print(f"Updated {table_name} component {component_id} status to {status}")
+
+def get_all_pending_items():
+    """Get all items pending review from all tables."""
+    conn = sqlite3.connect(DB_FILE)
+    
+    # Get all table names
+    cursor = conn.cursor()
+    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+    tables = [row[0] for row in cursor.fetchall()]
+    
+    all_items = []
+    
+    for table in tables:
+        if table == 'analysis_sessions':
+            continue
+            
+        try:
+            query = f"SELECT *, '{table}' as table_name FROM {table} WHERE status = 'pending_review'"
+            df = pd.read_sql_query(query, conn)
+            if not df.empty:
+                all_items.append(df)
+        except Exception as e:
+            print(f"Error reading table {table}: {e}")
+    
+    conn.close()
+    
+    if all_items:
+        return pd.concat(all_items, ignore_index=True)
+    else:
+        return pd.DataFrame()
+
+def update_item_data(table_name, item_id, field_updates):
+    """Update specific fields of an item."""
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    
+    # Build dynamic update query
+    set_clause = ", ".join([f"{field} = ?" for field in field_updates.keys()])
+    values = list(field_updates.values()) + [item_id]
+    
+    query = f"UPDATE {table_name} SET {set_clause} WHERE id = ?"
+    cursor.execute(query, values)
+    conn.commit()
+    conn.close()
+    
+    return True
+
+def get_review_statistics():
+    """Get statistics about review status across all tables."""
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    
+    # Get all table names
+    cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+    tables = [row[0] for row in cursor.fetchall()]
+    
+    statistics = {}
+    
+    for table in tables:
+        if table == 'analysis_sessions':
+            continue
+            
+        try:
+            cursor.execute(f"""
+                SELECT status, COUNT(*) as count 
+                FROM {table} 
+                GROUP BY status
+            """)
+            results = cursor.fetchall()
+            
+            table_stats = {}
+            for status, count in results:
+                table_stats[status] = count
+            
+            statistics[table] = table_stats
+        except Exception as e:
+            print(f"Error getting statistics for table {table}: {e}")
+    
+    conn.close()
+    return statistics
+
+def bulk_update_status(table_names, status):
+    """Bulk update status for multiple tables."""
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    
+    updated_count = 0
+    
+    for table_name in table_names:
+        try:
+            cursor.execute(f"UPDATE {table_name} SET status = ? WHERE status = 'pending_review'", (status,))
+            updated_count += cursor.rowcount
+        except Exception as e:
+            print(f"Error updating table {table_name}: {e}")
+    
+    conn.commit()
+    conn.close()
+    
+    return updated_count

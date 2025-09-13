@@ -102,7 +102,7 @@ def create_complete_csv(data):
     else:
         return "Category,Type\nNo data available"
 
-st.set_page_config(page_title="P&ID >>> Digital Intelligence", layout="wide")
+st.set_page_config(page_title="P&ID to Digital Intelligence", layout="wide")
 
 # Force reload - XML download functionality added
 
