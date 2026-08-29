@@ -1,55 +1,52 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
+# Examples
 
-# Virtual Environment
-venv/
-env/
-ENV/
+    Input:
+    ### Added files:
+    [src/main.py, README.md, config.json]
 
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
+    ### Deleted files:
+    [old/unused.py]
+    ### Modified files:
+    [utils.py]
+    ###current .gitignore Content
+    (empty)
+    Expected Output:
+    (empty — output nothing)
 
-# OS
-.DS_Store
-Thumbs.db
+# Example 2 (Project with artifacts):
+Input:
+### Added files:
+[pycache/main.cpython-310.pyc, dist/app.js, .env.local, .vscode/settings.json
 
-# Streamlit
-.streamlit/secrets.toml
+### Deleted files:
+    []
 
-# Temporary files
-temp_uploads/
-temp_outputs/
-*.tmp
-
-# Google Cloud credentials
-*.json
-!requirements.txt
-
-# Database
-*.db
-*.sqlite
-
-# Logs
+### Modified files:
+[]
+### current .gitignore Content
 *.log
+Expected Output:
+    #Compiled and build artifacts
+    *.pyc
+    pycache/
+    *.o
+    *.obj
+    dist/
+    build/
+    #Dependencies
+    .venv/
+    venv/
+    node_modules/
+    #Logs and temp files
+    *.log
+    *.tmp
+    *.swp
+    #Environment
+    .env
+    .env.local
+    .env.
+    #Editors
+    .vscode/
+    .idea/
+    #Original rules preserved
+    *.log
