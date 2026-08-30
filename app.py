@@ -14,6 +14,30 @@ from exporter import save_to_xml, save_to_csv
 from database import setup_database, save_to_db, get_analysis_history, get_components_by_image
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
+import uuid
+from pathlib import Path
+import logging
+
+# Configuration
+MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg"}
+
+# Setup logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+def validate_uploaded_file(uploaded_file) -> tuple:
+    """Validate uploaded file meets requirements."""
+    if uploaded_file.size > MAX_FILE_SIZE:
+        return False, f"File too large. Max size: {MAX_FILE_SIZE // (1024*1024)}MB"
+    
+    ext = uploaded_file.name.split('.')[-1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        return False, f"Invalid format. Allowed: {', '.join(ALLOWED_EXTENSIONS)}"
+    
+    return True, ""
+
 
 def create_xml_string(data):
     """
@@ -120,6 +144,11 @@ st.write(
 uploaded_file = st.file_uploader("Choose a P&ID image file", type=["png", "jpg", "jpeg"])
 
 if uploaded_file is not None:
+    # Validate uploaded file
+    is_valid, error_msg = validate_uploaded_file(uploaded_file)
+    if not is_valid:
+        st.error(f"❌ {error_msg}")
+        st.stop()
    
     if uploaded_file.name != st.session_state.uploaded_file_name:
         st.session_state.extracted_data = None
@@ -130,7 +159,9 @@ if uploaded_file is not None:
         if st.button("Analyze P&ID", use_container_width=True):
             temp_dir = "temp_uploads"
             os.makedirs(temp_dir, exist_ok=True)
-            temp_path = os.path.join(temp_dir, uploaded_file.name)
+            # Security fix: Use safe filename to prevent path traversal
+            safe_filename = f"{uuid.uuid4().hex}_{Path(uploaded_file.name).name}"
+            temp_path = os.path.join(temp_dir, safe_filename)
 
             with open(temp_path, "wb") as f:
                 f.write(uploaded_file.getbuffer())
@@ -181,13 +212,24 @@ if uploaded_file is not None:
 
                 except ValidationError as e:
                     st.session_state.extracted_data = None
+                    logger.error(f"Schema validation error: {e.message}")
                     st.error(f"****** Schema Validation Error: {e.message}")
                     st.subheader("Invalid Data (after postprocessing):")
                     st.json(data if 'data' in locals() else raw_data) 
 
                 except Exception as e:
                     st.session_state.extracted_data = None
-                    st.error(f"****** An unexpected error occurred: {e}")
+                    logger.exception("Unexpected error during analysis")
+                    # Provide more specific error messages
+                    error_str = str(e).lower()
+                    if "quota" in error_str:
+                        st.error("API quota exceeded. Please try again later.")
+                    elif "authentication" in error_str or "credential" in error_str:
+                        st.error("Authentication failed. Check your Google Cloud credentials.")
+                    elif "permission" in error_str:
+                        st.error("Permission denied. Verify your service account has Vertex AI access.")
+                    else:
+                        st.error(f"****** An unexpected error occurred: {type(e).__name__}")
 
                 finally:
                     if os.path.exists(temp_path):
